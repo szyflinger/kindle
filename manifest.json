@@ -1,0 +1,10 @@
+{
+  "id": "kindle-highlights-mobile",
+  "name": "Kindle Highlights (iOS)",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Sync Kindle highlights on iPhone/iPad (and desktop): Amazon cookie, Safari bookmarklet or My Clippings file.",
+  "author": "Fork of Hady Osman's obsidian-kindle-plugin",
+  "authorUrl": "https://github.com/hadynz/obsidian-kindle-plugin",
+  "isDesktopOnly": false
+}
