@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import sveltePreprocess from 'svelte-preprocess';
 import TerserPlugin from 'terser-webpack-plugin';
-import { Configuration, DefinePlugin } from 'webpack';
+import { Configuration, DefinePlugin, ProvidePlugin } from 'webpack';
 
 import pack from './package.json';
 
@@ -73,6 +73,8 @@ const config: Configuration = {
         },
       ],
     }),
+    // gray-matter and others use the Node global `Buffer`, which iOS doesn't have
+    new ProvidePlugin({ Buffer: ['buffer', 'Buffer'] }),
     new DefinePlugin({
       PACKAGE_NAME: JSON.stringify(pack.name),
       VERSION: JSON.stringify(releaseVersion),
@@ -87,7 +89,14 @@ const config: Configuration = {
     extensions: ['.ts', '.tsx', '.js', '.svelte'],
     mainFields: ['svelte', 'browser', 'module', 'main'],
     // Node core modules must never be required at runtime on mobile
-    fallback: { fs: false, path: false, util: false, stream: false, buffer: false, events: require.resolve('events/') },
+    fallback: {
+      fs: false,
+      path: false,
+      util: false,
+      stream: false,
+      buffer: require.resolve('buffer/'),
+      events: require.resolve('events/'),
+    },
   },
   externals: {
     obsidian: 'commonjs2 obsidian',

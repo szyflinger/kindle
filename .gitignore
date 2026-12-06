@@ -26,3 +26,4 @@ tsconfig.tsbuildinfo
 
 # AI agent working state
 .sisyphus
+dist-smoke
