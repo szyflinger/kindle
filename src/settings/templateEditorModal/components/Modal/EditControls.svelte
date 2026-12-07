@@ -9,11 +9,9 @@
 </script>
 
 <div class="wrapper">
-  {#if $writableStore == null}
-    <button on:click={() => writableStore.set(defaultValue)}>Override default template</button>
-  {:else}
-    <button on:click={() => writableStore.set(undefined)}>Reset to default template</button>
-  {/if}
+  <button on:click={() => writableStore.set(defaultValue)} disabled={$writableStore === defaultValue}
+    >Reset to default template</button
+  >
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <div
     on:click={showTipsModal}

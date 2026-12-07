@@ -1,5 +1,4 @@
-{{ text }} — location: [{{ location }}]({{ appLink }})
+{{ text }}
 
-{% if note %}{{note}}{% endif %}
-
----
+{{createdDate|date("DD/MM/YYYY")}} - [página {{page}}]({{appLink}}){% if note %}{{note}}{% endif %}
+***

@@ -1,19 +1,21 @@
-# {{title}}
-## Metadata
-{% trim %}
-{% if authorUrl %}
-* Author: [{{author}}]({{authorUrl}})
-{% elif author %}
-* Author: [[{{author}}]]
-{% endif %}
-{% if asin %}* ASIN: {{asin}}{% endif %}
-{% if isbn %}* ISBN: {{isbn}}{% endif %}
-{% if pages %}* Pages: {{pages}}{% endif %}
-{% if publication %}* Publication: {{publication}}{% endif %}
-{% if publisher %}* Publisher: {{publisher}}{% endif %}
-{% if url %}* Reference: {{url}}{% endif %}
-{% if appLink %}* [Kindle link]({{appLink}}){% endif %}
-{% endtrim %}
+---
+tags: livros
+livro: {{title}}
+autor: "[[{{author}}]]"
+asin: {{asin}}
+cover: {{imageUrl}}
+kindle: {{appLink}}
+url: {{url}}
+nota: 
+categoria: 
+indicação:
+tipo: [Kindle]
+status:  
+---
+![[Livros.base#Capa]]
 
-## Highlights
+# Destaques
+
 {{highlights}}
+
+# Log

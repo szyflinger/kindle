@@ -34,7 +34,6 @@
         class:error={$fileNameTemplateFieldHasError}
         placeholder={DefaultFileNameTemplate}
         spellcheck="false"
-        disabled={$fileNameTemplateField == null}
       />
       <span>.md</span>
     </div>
@@ -54,7 +53,6 @@
       class:error={$fileTemplateFieldHasError}
       placeholder={DefaultFileTemplate}
       spellcheck="false"
-      disabled={$fileTemplateField == null}
     />
     <EditControls
       writableStore={fileTemplateField}
@@ -69,7 +67,6 @@
       class:error={$highlightTemplateFieldHasError}
       placeholder={DefaultHighlightTemplate}
       spellcheck="false"
-      disabled={$highlightTemplateField == null}
     />
     <EditControls
       writableStore={highlightTemplateField}
@@ -82,11 +79,13 @@
 <style>
   input {
     min-width: 300px;
+    max-width: 100%;
   }
 
   textarea {
     width: 100%;
     height: 400px;
+    max-height: 50vh;
     font-size: 0.8em;
     font-family: var(--font-monospace);
     resize: vertical;

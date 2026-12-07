@@ -1,4 +1,4 @@
-import { App, Modal as ObsidianModal } from 'obsidian';
+import { App, Modal as ObsidianModal, Platform } from 'obsidian';
 import { get } from 'svelte/store';
 
 import { ConfirmModal } from '~/components/confirmModal';
@@ -65,8 +65,18 @@ export default class TemplateEditorModal extends ObsidianModal {
     });
 
     this.modalEl.classList.add('mod-settings', 'mod-sidebar-layout');
-    this.modalEl.style.width = '85vw';
-    this.modalEl.style.height = '60vw';
+    if (Platform.isMobile) {
+      // phones/tablets: use the whole screen instead of a fixed 85vw x 60vw desktop window
+      this.modalEl.style.width = '100vw';
+      this.modalEl.style.maxWidth = '100vw';
+      this.modalEl.style.height = '100%';
+      this.modalEl.style.maxHeight = '100%';
+      this.contentEl.style.height = '100%';
+      this.contentEl.style.padding = '0';
+    } else {
+      this.modalEl.style.width = '85vw';
+      this.modalEl.style.height = '60vw';
+    }
 
     this.open();
   }

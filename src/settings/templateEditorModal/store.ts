@@ -36,13 +36,17 @@ export type TemplateEditorModalStore = {
 export default (): TemplateEditorModalStore => {
   const selectedBook = writable(data[0]);
 
-  const fileNameTemplateField = writable(get(settingsStore).fileNameTemplate);
+  const fileNameTemplateField = writable(
+    get(settingsStore).fileNameTemplate || DefaultFileNameTemplate
+  );
   const fileNameTemplateFieldHasError = writable(false);
 
-  const fileTemplateField = writable(get(settingsStore).fileTemplate);
+  const fileTemplateField = writable(get(settingsStore).fileTemplate || DefaultFileTemplate);
   const fileTemplateFieldHasError = writable(false);
 
-  const highlightTemplateField = writable(get(settingsStore).highlightTemplate);
+  const highlightTemplateField = writable(
+    get(settingsStore).highlightTemplate || DefaultHighlightTemplate
+  );
   const highlightTemplateFieldHasError = writable(false);
 
   const renderedFileName = derived(
@@ -83,9 +87,9 @@ export default (): TemplateEditorModalStore => {
     ]) => {
       const { fileNameTemplate, fileTemplate, highlightTemplate } = $settingsStore;
       return (
-        fileNameTemplate !== $fileNameTemplateField ||
-        fileTemplate !== $fileTemplateField ||
-        highlightTemplate !== $highlightTemplateField
+        (fileNameTemplate || DefaultFileNameTemplate) !== $fileNameTemplateField ||
+        (fileTemplate || DefaultFileTemplate) !== $fileTemplateField ||
+        (highlightTemplate || DefaultHighlightTemplate) !== $highlightTemplateField
       );
     }
   );

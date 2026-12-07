@@ -19,7 +19,9 @@ export default class HighlightRenderer {
   constructor(private template: string) {
     this.nunjucks = new Environment(null, { autoescape: false });
     this.nunjucks.addExtension('BlockRef', new BlockReferenceExtension());
-    this.nunjucks.addFilter('date', dateFilter);
+    this.nunjucks.addFilter('date', (value: unknown, format?: string) =>
+      value ? (dateFilter as (d: unknown, f?: string) => string)(value, format) : ''
+    );
   }
 
   public validate(template: string): boolean {
