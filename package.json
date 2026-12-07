@@ -1,6 +1,6 @@
 {
   "name": "obsidian-kindle-plugin-mobile",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Sync your Kindle highlights on iOS/Android: Amazon cookie, Safari bookmarklet or My Clippings file (fork of obsidian-kindle-plugin)",
   "main": "src/index.ts",
   "repository": {

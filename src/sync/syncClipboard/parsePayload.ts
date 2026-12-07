@@ -48,33 +48,56 @@ export const parsePayload = (text: string): BookHighlight[] => {
     regionFromHost(payload.host) ?? get(settingsStore).amazonRegion;
   const hostname = AmazonRegions[region].hostname;
 
-  return payload.books.map(({ asin, title, author, imageUrl, lastAnnotatedDate, highlights }) => {
-    const cleanTitle = title.trim();
+  const parsed = payload.books.map(
+    ({ asin, title, author, imageUrl, lastAnnotatedDate, highlights }) => {
+      const cleanTitle = title.trim();
 
-    return {
-      book: {
-        id: hash(cleanTitle),
-        asin,
-        title: cleanTitle,
-        author: parseAuthor(author ?? ''),
-        url: `https://${hostname}/dp/${asin}`,
-        imageUrl: imageUrl ? parseImageUrl(imageUrl) : undefined,
-        lastAnnotatedDate: lastAnnotatedDate
-          ? parseToDateString(lastAnnotatedDate, region)
-          : undefined,
-      },
-      highlights: highlights
-        .filter((h) => h.text || h.note)
-        .map(
-          (h): Highlight => ({
-            id: hash(h.text?.trim() ?? ''),
-            text: h.text?.trim() ?? '',
-            color: COLORS.includes(h.color ?? '') ? (h.color as Highlight['color']) : null,
-            location: h.location || undefined,
-            page: h.page || null,
-            note: h.note || undefined,
-          })
-        ),
-    };
-  });
+      return {
+        book: {
+          id: hash(cleanTitle),
+          asin,
+          title: cleanTitle,
+          author: parseAuthor(author ?? ''),
+          url: `https://${hostname}/dp/${asin}`,
+          imageUrl: imageUrl ? parseImageUrl(imageUrl) : undefined,
+          lastAnnotatedDate: lastAnnotatedDate
+            ? parseToDateString(lastAnnotatedDate, region)
+            : undefined,
+        },
+        highlights: highlights
+          .filter((h) => h.text || h.note)
+          .map(
+            (h): Highlight => ({
+              id: hash(h.text?.trim() ?? ''),
+              text: h.text?.trim() ?? '',
+              color: COLORS.includes(h.color ?? '') ? (h.color as Highlight['color']) : null,
+              location: h.location || undefined,
+              page: h.page || null,
+              note: h.note || undefined,
+            })
+          ),
+      };
+    }
+  );
+
+  return mergeSameBooks(parsed);
+};
+
+/** Two library entries with the same title (e.g. two editions) must become one note, not two */
+const mergeSameBooks = (books: BookHighlight[]): BookHighlight[] => {
+  const byId = new Map<string, BookHighlight>();
+
+  for (const entry of books) {
+    const existing = byId.get(entry.book.id);
+
+    if (!existing) {
+      byId.set(entry.book.id, { ...entry, highlights: [...entry.highlights] });
+      continue;
+    }
+
+    const known = new Set(existing.highlights.map((h) => h.id));
+    existing.highlights.push(...entry.highlights.filter((h) => !known.has(h.id)));
+  }
+
+  return [...byId.values()];
 };

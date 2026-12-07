@@ -3,9 +3,11 @@ import { MetadataCache, normalizePath, TAbstractFile, TFile, TFolder, Vault } fr
 import { get } from 'svelte/store';
 
 import type { Book, BookMetadata, KindleFile, KindleFrontmatter } from '~/models';
+import { sanitizeForObsidian } from '~/rendering/renderer/fileNameRenderer';
 import { settingsStore } from '~/store';
 import { mergeFrontmatter } from '~/utils';
 
+import { isSameBook, kindleFrontmatterFromData } from './bookMatching';
 import { bookFilePath, bookToFrontMatter, frontMatterToBook } from './mappers';
 
 const SyncingStateKey = 'kindle-sync';
@@ -21,9 +23,42 @@ export default class FileManager {
   public getKindleFile(book: Book): KindleFile | undefined {
     const allSyncedFiles = this.getKindleFiles();
 
-    const kindleFile = allSyncedFiles.find((file) => file.frontmatter.bookId === book.id);
+    // Exact id first, then ASIN / same title+author (so a renamed or re-edited book is not duplicated)
+    const kindleFile =
+      allSyncedFiles.find((file) => file.frontmatter.bookId === book.id) ??
+      allSyncedFiles.find((file) => isSameBook(file.frontmatter, book));
 
     return kindleFile == null ? undefined : { ...kindleFile, book };
+  }
+
+  /**
+   * Looks for an existing note of this book straight on disk (not through Obsidian's metadata
+   * cache, which can be stale right after startup or after a file was just created).
+   */
+  public async findKindleFileOnDisk(
+    book: Book,
+    metadata?: BookMetadata
+  ): Promise<KindleFile | undefined> {
+    for (const path of this.candidatePaths(book, metadata)) {
+      const file = this.vault.getAbstractFileByPath(path);
+
+      if (!(file instanceof TFile)) {
+        continue;
+      }
+
+      try {
+        const { data } = matter(await this.vault.read(file));
+        const frontmatter = kindleFrontmatterFromData(data);
+
+        if (frontmatter && isSameBook(frontmatter, book)) {
+          return { file, frontmatter, book };
+        }
+      } catch (error) {
+        console.warn(`Kindle: could not read ${path}`, error);
+      }
+    }
+
+    return undefined;
   }
 
   public mapToKindleFile(fileOrFolder: TAbstractFile): KindleFile | undefined {
@@ -44,11 +79,13 @@ export default class FileManager {
       // File cache can be undefined if this file was just created and not yet cached by Obsidian
       // Try both nested format (legacy) and flat format (new)
       let kindleFrontmatter: KindleFrontmatter | undefined;
-      
+
       if (fileCache?.frontmatter) {
         // Try nested format first (legacy support)
-        kindleFrontmatter = fileCache.frontmatter[SyncingStateKey] as KindleFrontmatter | undefined;
-        
+        kindleFrontmatter = fileCache.frontmatter[SyncingStateKey] as
+          | KindleFrontmatter
+          | undefined;
+
         // If not found, try flat format (new Obsidian properties format)
         if (!kindleFrontmatter && fileCache.frontmatter[`${PropertyPrefix}bookId`]) {
           kindleFrontmatter = {
@@ -56,9 +93,15 @@ export default class FileManager {
             title: fileCache.frontmatter[`${PropertyPrefix}title`] as string,
             author: fileCache.frontmatter[`${PropertyPrefix}author`] as string,
             asin: fileCache.frontmatter[`${PropertyPrefix}asin`] as string | undefined,
-            lastAnnotatedDate: fileCache.frontmatter[`${PropertyPrefix}lastAnnotatedDate`] as string | undefined,
-            bookImageUrl: fileCache.frontmatter[`${PropertyPrefix}bookImageUrl`] as string | undefined,
-            highlightsCount: fileCache.frontmatter[`${PropertyPrefix}highlightsCount`] as number | undefined,
+            lastAnnotatedDate: fileCache.frontmatter[`${PropertyPrefix}lastAnnotatedDate`] as
+              | string
+              | undefined,
+            bookImageUrl: fileCache.frontmatter[`${PropertyPrefix}bookImageUrl`] as
+              | string
+              | undefined,
+            highlightsCount: fileCache.frontmatter[`${PropertyPrefix}highlightsCount`] as
+              | number
+              | undefined,
           };
         }
       }
@@ -88,17 +131,17 @@ export default class FileManager {
         console.warn('Settings store not ready, skipping file scan');
         return [];
       }
-      
+
       // Safety check: if vault isn't ready, return empty array
       if (!this.vault || !this.metadataCache) {
         return [];
       }
-      
+
       // Get files directly from the highlights folder if possible
       const folderPath = normalizePath(highlightsFolder === '/' ? '' : highlightsFolder);
-      
+
       let filesInFolder: TFile[] = [];
-      
+
       try {
         // Try to get the folder directly and its files
         if (folderPath !== '') {
@@ -149,17 +192,17 @@ export default class FileManager {
           return [];
         }
       }
-      
+
       // If no files, return early
       if (filesInFolder.length === 0) {
         return [];
       }
-      
+
       // Limit the number of files we process to prevent blocking
       // Process files in smaller batches
       const maxFilesToProcess = 1000;
       const filesToProcess = filesInFolder.slice(0, maxFilesToProcess);
-      
+
       return filesToProcess
         .map((file) => {
           try {
@@ -169,7 +212,7 @@ export default class FileManager {
             return undefined;
           }
         })
-        .filter((file) => file != null) ;
+        .filter((file) => file != null);
     } catch (error) {
       console.error('Error getting Kindle files:', error);
       return [];
@@ -222,7 +265,7 @@ export default class FileManager {
    */
   private generateBookContent(book: Book, content: string, highlightsCount: number): string {
     const frontmatter = bookToFrontMatter(book, highlightsCount);
-    
+
     // Use flat properties format for better Obsidian compatibility
     const flatProperties: Record<string, any> = {
       [`${PropertyPrefix}bookId`]: frontmatter.bookId,
@@ -230,7 +273,7 @@ export default class FileManager {
       [`${PropertyPrefix}author`]: frontmatter.author,
       [`${PropertyPrefix}highlightsCount`]: frontmatter.highlightsCount,
     };
-    
+
     // Only add optional fields if they exist
     if (frontmatter.asin) {
       flatProperties[`${PropertyPrefix}asin`] = frontmatter.asin;
@@ -241,30 +284,52 @@ export default class FileManager {
     if (frontmatter.bookImageUrl) {
       flatProperties[`${PropertyPrefix}bookImageUrl`] = frontmatter.bookImageUrl;
     }
-    
+
     return mergeFrontmatter(content, flatProperties);
   }
 
-  private generateUniqueFilePath(book: Book, metadata: BookMetadata): string {
-    const filePath = bookFilePath(book, metadata);
+  /**
+   * Deterministic names for a book: "Title", "Title (Author)", "Title (ASIN)", "Title (2)"…
+   * The same book always maps to the same list, so a later sync finds the note it created.
+   */
+  private candidatePaths(book: Book, metadata?: BookMetadata): string[] {
+    const basePath = bookFilePath(book, metadata);
+    const stem = basePath.replace(/\.md$/, '');
+    const author = sanitizeForObsidian(book.author ?? '');
 
-    const isDuplicate = this.vault
-      .getMarkdownFiles()
-      .some((v) => v.path === normalizePath(filePath));
-
-    if (isDuplicate) {
-      const currentTime = new Date().getTime().toString();
-      return filePath.replace('.md', `-${currentTime}.md`);
+    const paths = [basePath];
+    if (author !== '') {
+      paths.push(`${stem} (${author}).md`);
+    }
+    if (book.asin) {
+      paths.push(`${stem} (${book.asin}).md`);
+    }
+    for (let n = 2; n <= 9; n++) {
+      paths.push(`${stem} (${n}).md`);
     }
 
-    return filePath;
+    return [...new Set(paths.map((p) => normalizePath(p)))];
+  }
+
+  private generateUniqueFilePath(book: Book, metadata: BookMetadata): string {
+    const taken = new Set(this.vault.getMarkdownFiles().map((f) => f.path.toLowerCase()));
+    const paths = this.candidatePaths(book, metadata);
+
+    return (
+      paths.find((p) => !taken.has(p.toLowerCase())) ??
+      paths[0].replace(/\.md$/, ` (${book.id}).md`)
+    );
   }
 
   /**
    * Migrate existing files from nested kindle-sync format to flat properties format
    * This converts old files that have kindle-sync: {...} to individual kindle-* properties
    */
-  public async migrateToFlatProperties(): Promise<{ migrated: number; failed: number; errors: string[] }> {
+  public async migrateToFlatProperties(): Promise<{
+    migrated: number;
+    failed: number;
+    errors: string[];
+  }> {
     const kindleFiles = this.getKindleFiles();
     let migrated = 0;
     let failed = 0;
@@ -273,22 +338,22 @@ export default class FileManager {
     for (const kindleFile of kindleFiles) {
       try {
         const fileCache = this.metadataCache.getFileCache(kindleFile.file);
-        
+
         // Check if file uses old nested format
         if (fileCache?.frontmatter?.[SyncingStateKey]) {
           // File uses old format, migrate it
           const oldFrontmatter = fileCache.frontmatter[SyncingStateKey] as KindleFrontmatter;
-          
+
           // Read the file content
           const fileContent = await this.vault.read(kindleFile.file);
-          
+
           // Parse frontmatter
           const { data, content } = matter(fileContent);
-          
+
           // Remove the old nested property
           const newData = { ...data };
           delete newData[SyncingStateKey];
-          
+
           // Add flat properties
           const flatProperties: Record<string, any> = {
             [`${PropertyPrefix}bookId`]: oldFrontmatter.bookId,
@@ -296,30 +361,31 @@ export default class FileManager {
             [`${PropertyPrefix}author`]: oldFrontmatter.author,
             [`${PropertyPrefix}highlightsCount`]: oldFrontmatter.highlightsCount,
           };
-          
+
           // Add optional fields
           if (oldFrontmatter.asin) {
             flatProperties[`${PropertyPrefix}asin`] = oldFrontmatter.asin;
           }
           if (oldFrontmatter.lastAnnotatedDate) {
-            flatProperties[`${PropertyPrefix}lastAnnotatedDate`] = oldFrontmatter.lastAnnotatedDate;
+            flatProperties[`${PropertyPrefix}lastAnnotatedDate`] =
+              oldFrontmatter.lastAnnotatedDate;
           }
           if (oldFrontmatter.bookImageUrl) {
             flatProperties[`${PropertyPrefix}bookImageUrl`] = oldFrontmatter.bookImageUrl;
           }
-          
+
           // Merge with existing properties (preserving other properties)
           const mergedData = { ...newData, ...flatProperties };
-          
+
           // Reconstruct file with new frontmatter
           const updatedContent = matter.stringify(content, mergedData);
-          
+
           // Write back to file
           await this.vault.modify(kindleFile.file, updatedContent);
-          
+
           // Give Obsidian time to process
           await new Promise((resolve) => setTimeout(resolve, 50));
-          
+
           migrated++;
         } else if (fileCache?.frontmatter?.[`${PropertyPrefix}bookId`]) {
           // File already uses new format, skip

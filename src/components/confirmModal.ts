@@ -26,7 +26,8 @@ export class ConfirmModal extends Modal {
 
   public onOpen(): void {
     this.titleEl.setText(this.options.title);
-    this.contentEl.createEl('p', { text: this.options.message });
+    const lines = this.options.message.split('\n');
+    lines.forEach((line) => this.contentEl.createEl('p', { text: line }));
 
     const buttons = this.contentEl.createDiv({ cls: 'modal-button-container' });
 

@@ -8,3 +8,18 @@ export class Plugin {}
 export class PluginSettingTab {}
 export class Setting {}
 export const addIcon = jest.fn();
+
+export class TAbstractFile {
+  path = '';
+  name = '';
+  parent: TFolder | null = null;
+}
+export class TFile extends TAbstractFile {
+  basename = '';
+  extension = 'md';
+}
+export class TFolder extends TAbstractFile {
+  children: TAbstractFile[] = [];
+}
+export class MetadataCache {}
+export class Vault {}

@@ -43,7 +43,8 @@ export default class SyncManager {
       return; // No highlights for book. Skip sync
     }
 
-    const file = this.fileManager.getKindleFile(book);
+    const file =
+      this.fileManager.getKindleFile(book) ?? (await this.fileManager.findKindleFileOnDisk(book));
 
     if (file == null) {
       await this.createBook(book, highlights);

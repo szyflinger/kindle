@@ -7,6 +7,7 @@ import { AmazonRegions, orderedAmazonRegions } from '~/amazonRegion';
 import { BOOKMARKLET_URL } from '~/bookmarklet.generated';
 import { ee } from '~/eventEmitter';
 import type FileManager from '~/fileManager';
+import { removeTimestampDuplicates } from '~/fileManager/removeDuplicates';
 import type { AmazonAccountRegion } from '~/models';
 import { clearSessionData } from '~/scraper';
 import { settingsStore } from '~/store';
@@ -33,6 +34,7 @@ export class SettingsTab extends PluginSettingTab {
     this.amazonCookie();
     this.bookmarklet();
     this.templatesEditor();
+    this.removeDuplicates();
     this.highlightsFolder();
     this.amazonRegion();
     this.downloadBookMetadata();
@@ -52,6 +54,19 @@ export class SettingsTab extends PluginSettingTab {
             new TemplateEditorModal(this.app).show();
           });
       });
+  }
+
+  private removeDuplicates(): void {
+    new Setting(this.containerEl)
+      .setName('Duplicate notes')
+      .setDesc(
+        'Deletes notes like "Inferno-1796674249915" created by old versions when a book already had a note. The original note is kept; duplicates go to the trash after you confirm.'
+      )
+      .addButton((button) =>
+        button.setButtonText('Find and delete').onClick(async () => {
+          await removeTimestampDuplicates(this.app, this.fileManager.getKindleFiles());
+        })
+      );
   }
 
   private amazonCookie(): void {

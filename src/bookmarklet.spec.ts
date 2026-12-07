@@ -103,3 +103,23 @@ describe('Safari bookmarklet', () => {
     expect(deepWork.book.author).toBe('Cal Newport');
   });
 });
+
+describe('payload with two editions of the same title', () => {
+  it('merges them into one book without repeating highlights', () => {
+    const edition = (asin: string, texts: string[]) => ({
+      asin,
+      title: 'Inferno',
+      author: 'Por: Dan Brown',
+      highlights: texts.map((text) => ({ text })),
+    });
+    const payload = JSON.stringify({
+      v: 1,
+      host: 'read.amazon.com',
+      books: [edition('A1', ['um', 'dois']), edition('A2', ['dois', 'três'])],
+    });
+
+    const books = parsePayload(payload);
+    expect(books).toHaveLength(1);
+    expect(books[0].highlights.map((h) => h.text)).toEqual(['um', 'dois', 'três']);
+  });
+});

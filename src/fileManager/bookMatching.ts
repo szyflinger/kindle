@@ -1,0 +1,73 @@
+import type { Book, KindleFrontmatter } from '~/models';
+import { shortenTitle } from '~/utils';
+
+const SyncingStateKey = 'kindle-sync';
+const PropertyPrefix = 'kindle-';
+
+const fold = (value: string): string =>
+  (value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** "Clear, James", "James Clear" and "James  CLEAR" all become "clear james" */
+export const normalizeAuthor = (author: string): string =>
+  fold(author)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t !== '')
+    .sort()
+    .join(' ');
+
+export const normalizeShortTitle = (title: string): string =>
+  fold(shortenTitle(title ?? ''))
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * Two entries are the same book if they share the book id or ASIN, or if they have the same
+ * short title and author (e.g. two editions of "Inferno" by Dan Brown, or a title that differs
+ * slightly between the Amazon notebook and My Clippings).
+ */
+export const isSameBook = (
+  existing: Pick<KindleFrontmatter, 'bookId' | 'title' | 'author' | 'asin'>,
+  book: Pick<Book, 'id' | 'title' | 'author' | 'asin'>
+): boolean => {
+  if (existing.bookId != null && existing.bookId === book.id) {
+    return true;
+  }
+
+  if (existing.asin && book.asin && existing.asin === book.asin) {
+    return true;
+  }
+
+  return (
+    normalizeShortTitle(existing.title) !== '' &&
+    normalizeShortTitle(existing.title) === normalizeShortTitle(book.title) &&
+    normalizeAuthor(existing.author) === normalizeAuthor(book.author)
+  );
+};
+
+/** Reads the plugin's properties from parsed YAML (flat `kindle-*` or legacy nested `kindle-sync`) */
+export const kindleFrontmatterFromData = (
+  data: Record<string, unknown> | undefined
+): KindleFrontmatter | undefined => {
+  if (!data) {
+    return undefined;
+  }
+
+  const nested = data[SyncingStateKey] as KindleFrontmatter | undefined;
+  if (nested?.bookId) {
+    return nested;
+  }
+
+  if (data[`${PropertyPrefix}bookId`]) {
+    return {
+      bookId: data[`${PropertyPrefix}bookId`] as string,
+      title: data[`${PropertyPrefix}title`] as string,
+      author: data[`${PropertyPrefix}author`] as string,
+      asin: data[`${PropertyPrefix}asin`] as string | undefined,
+      lastAnnotatedDate: data[`${PropertyPrefix}lastAnnotatedDate`] as string | undefined,
+      bookImageUrl: data[`${PropertyPrefix}bookImageUrl`] as string | undefined,
+      highlightsCount: data[`${PropertyPrefix}highlightsCount`] as number | undefined,
+    };
+  }
+
+  return undefined;
+};
