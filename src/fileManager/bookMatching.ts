@@ -15,6 +15,25 @@ export const normalizeAuthor = (author: string): string =>
     .sort()
     .join(' ');
 
+/** Same author if either is unknown, or one's name tokens are contained in the other's */
+export const sameAuthor = (a: string, b: string): boolean => {
+  const ta = normalizeAuthor(a).split(' ').filter(Boolean);
+  const tb = normalizeAuthor(b).split(' ').filter(Boolean);
+
+  if (ta.length === 0 || tb.length === 0) {
+    return true;
+  }
+
+  const [small, large] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  return small.every((t) => large.includes(t));
+};
+
+// Old versions named a colliding note "<name>-<Date.now()>.md" (13 digits)
+export const TimestampSuffix = /^(.+)-(\d{13})$/;
+
+export const stripTimestampSuffix = (basename: string): string =>
+  basename.replace(TimestampSuffix, '$1');
+
 export const normalizeShortTitle = (title: string): string =>
   fold(shortenTitle(title ?? ''))
     .replace(/[^a-z0-9]+/g, ' ')
@@ -40,7 +59,7 @@ export const isSameBook = (
   return (
     normalizeShortTitle(existing.title) !== '' &&
     normalizeShortTitle(existing.title) === normalizeShortTitle(book.title) &&
-    normalizeAuthor(existing.author) === normalizeAuthor(book.author)
+    sameAuthor(existing.author, book.author)
   );
 };
 

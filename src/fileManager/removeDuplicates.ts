@@ -3,72 +3,122 @@ import { App, Notice, TFile } from 'obsidian';
 import { ConfirmModal } from '~/components/confirmModal';
 import type { KindleFile } from '~/models';
 
-import { isSameBook } from './bookMatching';
+import {
+  isSameBook,
+  normalizeShortTitle,
+  stripTimestampSuffix,
+  TimestampSuffix,
+} from './bookMatching';
 
-// Old versions named a colliding note "<name>-<Date.now()>.md" (13 digits)
-const TimestampSuffix = /^(.+)-(\d{13})$/;
+export type DuplicateGroup = { keep: TFile; remove: TFile[] };
 
-export type DuplicatePair = { duplicate: TFile; original: TFile };
+const isAllCaps = (name: string): boolean =>
+  name !== name.toLowerCase() && name === name.toUpperCase();
 
-/**
- * Finds notes created by the old duplicate handling. A note is only reported when
- * (a) it has the plugin's properties, (b) its name ends with "-<13 digit timestamp>",
- * and (c) the original note (same name without the suffix) exists and is the same book.
- * Anything else is left alone.
- */
-export const findTimestampDuplicates = (
-  kindleFiles: KindleFile[],
-  getFile: (path: string) => unknown
-): DuplicatePair[] => {
-  const pairs: DuplicatePair[] = [];
+const stem = stripTimestampSuffix;
 
-  for (const kindleFile of kindleFiles) {
-    const match = TimestampSuffix.exec(kindleFile.file.basename);
-    if (!match) {
-      continue;
+/** Lower is better: the note we keep is the "most original-looking" one */
+const rank = (file: TFile): number[] => [
+  TimestampSuffix.test(file.basename) ? 1 : 0,
+  isAllCaps(stem(file.basename)) ? 1 : 0,
+  file.stat?.ctime ?? 0,
+];
+
+const compare = (a: number[], b: number[]): number => {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return a[i] - b[i];
     }
-
-    const folder = kindleFile.file.parent?.path;
-    const originalPath = `${folder && folder !== '/' ? `${folder}/` : ''}${match[1]}.md`;
-    const original = getFile(originalPath);
-
-    if (!(original instanceof TFile)) {
-      continue;
-    }
-
-    const originalKindle = kindleFiles.find((f) => f.file.path === original.path);
-    if (!originalKindle || !isSameBook(originalKindle.frontmatter, kindleFile.book)) {
-      continue;
-    }
-
-    pairs.push({ duplicate: kindleFile.file, original });
   }
-
-  return pairs;
+  return 0;
 };
 
-export const removeTimestampDuplicates = async (
+const folderOf = (file: TFile): string => file.parent?.path ?? '';
+
+/**
+ * Finds notes that are copies of another note of the same book:
+ *  1. plugin notes for the same book (same id / ASIN / title + author) — including
+ *     "-<timestamp>" copies and ALL CAPS vs normal-case titles;
+ *  2. a plugin note whose name only differs in case/accents/numeric suffix from a note that
+ *     has no plugin properties (e.g. the user's own copy of the note).
+ * Only notes carrying the plugin's properties are ever proposed for removal.
+ */
+export const findDuplicateNotes = (
+  kindleFiles: KindleFile[],
+  allMarkdownFiles: TFile[]
+): DuplicateGroup[] => {
+  const groups: DuplicateGroup[] = [];
+  const handled = new Set<string>();
+  const ordered = [...kindleFiles].sort((a, b) => compare(rank(a.file), rank(b.file)));
+
+  // 1) same book among plugin notes
+  for (const keeper of ordered) {
+    if (handled.has(keeper.file.path)) {
+      continue;
+    }
+
+    const copies = ordered.filter(
+      (other) =>
+        other !== keeper &&
+        !handled.has(other.file.path) &&
+        folderOf(other.file) === folderOf(keeper.file) &&
+        isSameBook(keeper.frontmatter, other.book)
+    );
+
+    if (copies.length > 0) {
+      handled.add(keeper.file.path);
+      copies.forEach((c) => handled.add(c.file.path));
+      groups.push({ keep: keeper.file, remove: copies.map((c) => c.file) });
+    }
+  }
+
+  // 2) plugin note vs. a note without plugin properties and an almost identical name
+  const kindlePaths = new Set(kindleFiles.map((k) => k.file.path));
+  for (const kindle of ordered) {
+    if (handled.has(kindle.file.path)) {
+      continue;
+    }
+
+    const key = normalizeShortTitle(stem(kindle.file.basename));
+    const original = allMarkdownFiles.find(
+      (f) =>
+        !kindlePaths.has(f.path) &&
+        f.path !== kindle.file.path &&
+        folderOf(f) === folderOf(kindle.file) &&
+        key !== '' &&
+        normalizeShortTitle(stem(f.basename)) === key
+    );
+
+    if (original) {
+      handled.add(kindle.file.path);
+      groups.push({ keep: original, remove: [kindle.file] });
+    }
+  }
+
+  return groups;
+};
+
+export const removeDuplicateNotes = async (
   app: App,
   kindleFiles: KindleFile[]
 ): Promise<number> => {
-  const pairs = findTimestampDuplicates(kindleFiles, (path) =>
-    app.vault.getAbstractFileByPath(path)
-  );
+  const groups = findDuplicateNotes(kindleFiles, app.vault.getMarkdownFiles());
+  const toRemove = groups.flatMap((g) => g.remove.map((file) => ({ file, keep: g.keep })));
 
-  if (pairs.length === 0) {
+  if (toRemove.length === 0) {
     new Notice('Kindle: no duplicate notes found', 5000);
     return 0;
   }
 
-  const preview = pairs
+  const preview = toRemove
     .slice(0, 8)
-    .map((p) => `• ${p.duplicate.name}`)
+    .map((r) => `• ${r.file.name}  (keeps: ${r.keep.name})`)
     .join('\n');
-  const more = pairs.length > 8 ? `\n… and ${pairs.length - 8} more` : '';
+  const more = toRemove.length > 8 ? `\n… and ${toRemove.length - 8} more` : '';
 
   const confirmed = await new ConfirmModal(app, {
-    title: `Delete ${pairs.length} duplicate note${pairs.length === 1 ? '' : 's'}?`,
-    message: `These notes have a numeric suffix and an original with the same name. They will be moved to the trash.\n\n${preview}${more}`,
+    title: `Delete ${toRemove.length} duplicate note${toRemove.length === 1 ? '' : 's'}?`,
+    message: `These notes are copies of another note of the same book. They will be moved to the trash and the next sync fills in anything missing in the note that is kept.\n\n${preview}${more}`,
     confirmText: 'Move to trash',
     warning: true,
   }).confirm();
@@ -77,10 +127,10 @@ export const removeTimestampDuplicates = async (
     return 0;
   }
 
-  for (const { duplicate } of pairs) {
-    await app.fileManager.trashFile(duplicate);
+  for (const { file } of toRemove) {
+    await app.fileManager.trashFile(file);
   }
 
-  new Notice(`Kindle: ${pairs.length} duplicate note(s) moved to the trash`, 6000);
-  return pairs.length;
+  new Notice(`Kindle: ${toRemove.length} duplicate note(s) moved to the trash`, 6000);
+  return toRemove.length;
 };

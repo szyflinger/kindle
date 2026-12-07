@@ -7,7 +7,7 @@ import SyncModal from '~/components/syncModal';
 import { store as syncModalStore } from '~/components/syncModal/store';
 import { ee } from '~/eventEmitter';
 import FileManager from '~/fileManager';
-import { removeTimestampDuplicates } from '~/fileManager/removeDuplicates';
+import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
 import { registerNotifications } from '~/notifications';
 import { SettingsTab } from '~/settings';
 import { initializeStores, settingsStore } from '~/store';
@@ -87,9 +87,9 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-remove-duplicates',
-      name: 'Delete duplicate notes (names ending in a long number)',
+      name: 'Delete duplicate notes',
       callback: () => {
-        removeTimestampDuplicates(this.app, this.fileManager.getKindleFiles()).catch((error) =>
+        removeDuplicateNotes(this.app, this.fileManager.getKindleFiles()).catch((error) =>
           console.error(error)
         );
       },

@@ -5,12 +5,12 @@ import type { Book, KindleFile } from '~/models';
 
 import { isSameBook, normalizeAuthor } from './bookMatching';
 import FileManager from './index';
-import { findTimestampDuplicates } from './removeDuplicates';
+import { findDuplicateNotes } from './removeDuplicates';
 
 const makeFile = (path: string, content = ''): TFile & { content: string } => {
   const f = new TFile() as TFile & { content: string };
   f.path = path;
-  f.name = path.split('/').pop() ;
+  f.name = path.split('/').pop();
   f.basename = f.name.replace(/\.md$/, '');
   const folder = new TFolder();
   folder.path = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '/';
@@ -104,7 +104,7 @@ describe('FileManager duplicates', () => {
   });
 });
 
-describe('removing old timestamp duplicates', () => {
+describe('finding duplicate notes', () => {
   const kf = (file: TFile, bookData: Book): KindleFile => ({
     file,
     book: bookData,
@@ -115,23 +115,78 @@ describe('removing old timestamp duplicates', () => {
       asin: bookData.asin,
     },
   });
+  const withCtime = (f: TFile, ctime: number) => {
+    (f as unknown as { stat: { ctime: number; size: number } }).stat = { ctime, size: 1 };
+    return f;
+  };
 
-  it('only pairs suffixed notes whose original exists and is the same book', () => {
-    const original = makeFile('Kindle/Inferno.md');
-    const dup = makeFile('Kindle/Inferno-1796674249915.md');
-    const lonely = makeFile('Kindle/Sapiens-1796674249915.md'); // no original -> keep
-    const different = makeFile('Kindle/Dune-1796674249915.md');
-    const dune = makeFile('Kindle/Dune.md');
-    const all = [original, dup, lonely, different, dune];
-    const files: KindleFile[] = [
-      kf(original, book()),
-      kf(dup, book()),
-      kf(lonely, book({ id: '5', title: 'Sapiens', author: 'Harari', asin: 'S' })),
-      kf(different, book({ id: '8', title: 'Dune', author: 'Someone Else', asin: 'D2' })),
-      kf(dune, book({ id: '9', title: 'Dune', author: 'Frank Herbert', asin: 'D1' })),
-    ];
+  it('timestamp copy is removed, original kept', () => {
+    const original = withCtime(makeFile('Kindle/Inferno.md'), 1);
+    const dup = withCtime(makeFile('Kindle/Inferno-1796674249915.md'), 2);
+    const groups = findDuplicateNotes(
+      [kf(dup, book()), kf(original, book())],
+      [original, dup]
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].keep.path).toBe('Kindle/Inferno.md');
+    expect(groups[0].remove.map((f) => f.path)).toEqual(['Kindle/Inferno-1796674249915.md']);
+  });
 
-    const pairs = findTimestampDuplicates(files, (p) => all.find((f) => f.path === p));
-    expect(pairs.map((p) => p.duplicate.path)).toEqual(['Kindle/Inferno-1796674249915.md']);
+  it('ALL CAPS copy is removed even if it is older; mixed case is kept', () => {
+    const caps = withCtime(makeFile('Kindle/ASSIM É QUE SE FALA.md'), 1);
+    const normal = withCtime(makeFile('Kindle/Assim é que se fala.md'), 5);
+    const b1 = book({
+      id: '1',
+      title: 'ASSIM É QUE SE FALA',
+      author: 'MARCOS BAGNO',
+      asin: undefined,
+    });
+    const b2 = book({
+      id: '2',
+      title: 'Assim é que se fala',
+      author: 'Marcos Bagno',
+      asin: undefined,
+    });
+    const groups = findDuplicateNotes([kf(caps, b1), kf(normal, b2)], [caps, normal]);
+    expect(groups[0].keep.path).toBe('Kindle/Assim é que se fala.md');
+    expect(groups[0].remove[0].path).toBe('Kindle/ASSIM É QUE SE FALA.md');
+  });
+
+  it('plugin note vs a note without plugin properties, name differing only by case', () => {
+    const mine = withCtime(makeFile('Kindle/Assim é que se fala.md'), 1);
+    const plugin = withCtime(makeFile('Kindle/ASSIM É QUE SE FALA.md'), 2);
+    const b = book({ id: '1', title: 'ASSIM É QUE SE FALA', author: 'X', asin: undefined });
+    const groups = findDuplicateNotes([kf(plugin, b)], [mine, plugin]);
+    expect(groups[0].keep.path).toBe('Kindle/Assim é que se fala.md');
+    expect(groups[0].remove[0].path).toBe('Kindle/ASSIM É QUE SE FALA.md');
+  });
+
+  it('leaves different books and unrelated notes alone', () => {
+    const a = withCtime(makeFile('Kindle/Dune.md'), 1);
+    const b = withCtime(makeFile('Kindle/Dune (Other).md'), 2);
+    const other = withCtime(makeFile('Kindle/Sapiens.md'), 3);
+    const groups = findDuplicateNotes(
+      [
+        kf(a, book({ id: '1', title: 'Dune', author: 'Frank Herbert', asin: 'D1' })),
+        kf(b, book({ id: '2', title: 'Dune', author: 'Someone Else', asin: 'D2' })),
+        kf(other, book({ id: '3', title: 'Sapiens', author: 'Harari', asin: 'S' })),
+      ],
+      [a, b, other]
+    );
+    expect(groups).toHaveLength(0);
+  });
+});
+
+describe('disk lookup is case-insensitive', () => {
+  it('finds "Assim é que se fala" when the book arrives as ALL CAPS', async () => {
+    const existing = makeFile(
+      'Assim é que se fala.md',
+      note('5', 'Assim é que se fala', 'Marcos Bagno')
+    );
+    const { fm } = setup([existing]);
+    const found = await fm.findKindleFileOnDisk(
+      book({ id: '9', title: 'ASSIM É QUE SE FALA', author: 'MARCOS BAGNO', asin: undefined })
+    );
+    expect(found?.file.path).toBe('Assim é que se fala.md');
   });
 });

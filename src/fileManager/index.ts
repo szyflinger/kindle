@@ -7,7 +7,12 @@ import { sanitizeForObsidian } from '~/rendering/renderer/fileNameRenderer';
 import { settingsStore } from '~/store';
 import { mergeFrontmatter } from '~/utils';
 
-import { isSameBook, kindleFrontmatterFromData } from './bookMatching';
+import {
+  isSameBook,
+  kindleFrontmatterFromData,
+  normalizeShortTitle,
+  stripTimestampSuffix,
+} from './bookMatching';
 import { bookFilePath, bookToFrontMatter, frontMatterToBook } from './mappers';
 
 const SyncingStateKey = 'kindle-sync';
@@ -39,12 +44,31 @@ export default class FileManager {
     book: Book,
     metadata?: BookMetadata
   ): Promise<KindleFile | undefined> {
-    for (const path of this.candidatePaths(book, metadata)) {
-      const file = this.vault.getAbstractFileByPath(path);
+    const candidates = this.candidatePaths(book, metadata);
+    const folder = candidates[0].includes('/')
+      ? candidates[0].slice(0, candidates[0].lastIndexOf('/'))
+      : '';
+    const wanted = normalizeShortTitle(book.title);
 
+    // Exact candidate names first, then same-folder notes whose name differs only by case,
+    // accents or an old numeric suffix (e.g. "ASSIM É QUE SE FALA" vs "Assim é que se fala")
+    const files = [
+      ...candidates.map((p) => this.vault.getAbstractFileByPath(p)),
+      ...this.vault
+        .getMarkdownFiles()
+        .filter(
+          (f) =>
+            (f.parent?.path === folder || (folder === '' && f.parent?.path === '/')) &&
+            normalizeShortTitle(stripTimestampSuffix(f.basename)) === wanted
+        ),
+    ];
+
+    for (const file of new Set(files)) {
       if (!(file instanceof TFile)) {
         continue;
       }
+
+      const path = file.path;
 
       try {
         const { data } = matter(await this.vault.read(file));
