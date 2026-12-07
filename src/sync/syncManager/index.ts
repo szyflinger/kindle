@@ -31,7 +31,9 @@ export default class SyncManager {
       return booksToSync;
     }
 
-    const ignoredLower = ignoredBooks.map((t) => t.toLowerCase().trim()).filter((t) => t !== '');
+    const ignoredLower = ignoredBooks
+      .map((t) => t.toLowerCase().trim())
+      .filter((t) => t !== '');
     return booksToSync.filter((book) => {
       const titleLower = book.title.toLowerCase().trim();
       return !ignoredLower.some((pattern) => titleLower.includes(pattern));
@@ -44,7 +46,8 @@ export default class SyncManager {
     }
 
     const file =
-      this.fileManager.getKindleFile(book) ?? (await this.fileManager.findKindleFileOnDisk(book));
+      this.fileManager.getKindleFile(book) ??
+      (await this.fileManager.findKindleFileOnDisk(book));
 
     if (file == null) {
       await this.createBook(book, highlights);
@@ -81,7 +84,7 @@ export default class SyncManager {
     let metadata: BookMetadata;
 
     try {
-      if (get(settingsStore).downloadBookMetadata && book.asin && get(settingsStore).amazonCookie) {
+      if (get(settingsStore).downloadBookMetadata && book.asin) {
         metadata = await scrapeBookMetadata(book);
       }
     } catch (error) {

@@ -9,8 +9,9 @@
 </script>
 
 <div class="wrapper">
-  <button on:click={() => writableStore.set(defaultValue)} disabled={$writableStore === defaultValue}
-    >Reset to default template</button
+  <button
+    on:click={() => writableStore.set(defaultValue)}
+    disabled={$writableStore === defaultValue}>Reset to default template</button
   >
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <div

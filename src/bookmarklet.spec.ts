@@ -12,7 +12,10 @@ import {
 import { isBookmarkletPayload, parsePayload } from './sync/syncClipboard/parsePayload';
 import { BOOKMARKLET_URL } from './bookmarklet.generated';
 
-const source = fs.readFileSync(path.join(__dirname, '../bookmarklet/kindle-export.js'), 'utf8');
+const source = fs.readFileSync(
+  path.join(__dirname, '../bookmarklet/kindle-export.js'),
+  'utf8'
+);
 
 const runBookmarklet = async (code: string, pathname = '/notebook') => {
   const dom = new JSDOM(`<body>${libraryHtml}</body>`, {
@@ -33,7 +36,7 @@ const runBookmarklet = async (code: string, pathname = '/notebook') => {
 
   dom.window.eval(code);
 
-  const area = () => dom.window.document.querySelector('textarea') ;
+  const area = () => dom.window.document.querySelector('textarea');
   for (let i = 0; i < 50 && !area().value; i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -57,8 +60,16 @@ describe('Safari bookmarklet', () => {
       author: 'Por: James Clear',
       lastAnnotatedDate: 'domingo 24 de outubro de 2021',
     });
-    expect(habits.highlights.map((h: { text: string }) => h.text)).toEqual(['Primeira', 'Segunda', 'Terceira']);
-    expect(habits.highlights[0]).toMatchObject({ color: 'yellow', location: '120', page: '12' });
+    expect(habits.highlights.map((h: { text: string }) => h.text)).toEqual([
+      'Primeira',
+      'Segunda',
+      'Terceira',
+    ]);
+    expect(habits.highlights[0]).toMatchObject({
+      color: 'yellow',
+      location: '120',
+      page: '12',
+    });
     expect(habits.highlights[1].note).toBe('linha 1\nlinha 2');
     expect(deepWork.highlights).toHaveLength(1);
 
@@ -99,7 +110,11 @@ describe('Safari bookmarklet', () => {
       lastAnnotatedDate: new Date(2021, 9, 24),
     });
     expect(habits.highlights).toHaveLength(3);
-    expect(habits.highlights[0]).toMatchObject({ text: 'Primeira', color: 'yellow', page: '12' });
+    expect(habits.highlights[0]).toMatchObject({
+      text: 'Primeira',
+      color: 'yellow',
+      page: '12',
+    });
     expect(deepWork.book.author).toBe('Cal Newport');
   });
 });

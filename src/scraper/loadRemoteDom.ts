@@ -13,6 +13,8 @@ type DomResult = {
 type LoadRemoteDomOptions = {
   log?: boolean;
   label?: string;
+  /** Public pages (book details) can be read without the Amazon cookie */
+  anonymous?: boolean;
 };
 
 export class AmazonSessionError extends Error {
@@ -44,7 +46,9 @@ export const loadRemoteDom = async (
   const labelPrefix = options.label ? `${options.label}: ` : '';
   const cookie = get(settingsStore).amazonCookie;
 
-  if (!cookie) {
+  const useCookie = Boolean(cookie);
+
+  if (!useCookie && !options.anonymous) {
     throw new AmazonSessionError(
       'No Amazon cookie configured. Paste it in the plugin settings (or use the Safari bookmarklet).'
     );
@@ -58,7 +62,7 @@ export const loadRemoteDom = async (
     url: targetUrl,
     method: 'GET',
     headers: {
-      Cookie: cookie,
+      ...(useCookie ? { Cookie: cookie } : {}),
       'User-Agent': USER_AGENT,
       Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     },
@@ -75,7 +79,11 @@ export const loadRemoteDom = async (
 
   const html = response.text;
 
-  if (looksLikeSignInPage(html)) {
+  if (/captchacharacters|Type the characters you see/i.test(html)) {
+    throw new Error('Amazon asked for a captcha; try again later');
+  }
+
+  if (useCookie && looksLikeSignInPage(html)) {
     throw new AmazonSessionError('Amazon cookie expired or invalid. Paste a fresh one.');
   }
 

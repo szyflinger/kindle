@@ -13,6 +13,20 @@ type PopoverData = {
   inlineContent: string;
 };
 
+/**
+ * Kindle edition page count from the product page's "book details" carousel
+ * (same markup in every store/language, e.g. "334 páginas", "334 pages").
+ */
+export const parseEbookPages = ($: Root): string | undefined => {
+  const text = $('#rpi-attribute-book_details-ebook_pages .rpi-attribute-value')
+    .first()
+    .text()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return /\d/.test(text) ? text : undefined;
+};
+
 const parseDetailsList = ($: Root): Omit<BookMetadata, 'authorUrl'> => {
   const detailsListEl = $(
     '#detailBullets_feature_div .detail-bullet-list:first-child li span.a-list-item'
@@ -32,7 +46,7 @@ const parseDetailsList = ($: Root): Omit<BookMetadata, 'authorUrl'> => {
 
   return {
     isbn: result['Page numbers source ISBN'],
-    pages: result['Print length'],
+    pages: result['Print length'] ?? parseEbookPages($),
     publicationDate: result['Publication date'],
     publisher: result['Publisher'],
   };
@@ -78,7 +92,9 @@ export const parseBookMetadata = ($: Root): BookMetadata => {
 const scrapeBookMetadata = async (book: Book): Promise<BookMetadata> => {
   const region = currentAmazonRegion();
   const domainURL = `https://${region.hostname}`;
-  const { dom } = await loadRemoteDom(`${domainURL}/dp/${book.asin}`, 1000, { log: false });
+  // Prefer the store the book actually came from (e.g. the bookmarklet's host)
+  const url = book.url ?? `${domainURL}/dp/${book.asin}`;
+  const { dom } = await loadRemoteDom(url, 1000, { log: false, anonymous: true });
 
   return parseBookMetadata(dom);
 };

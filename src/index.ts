@@ -11,7 +11,13 @@ import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
 import { registerNotifications } from '~/notifications';
 import { SettingsTab } from '~/settings';
 import { initializeStores, settingsStore } from '~/store';
-import { SyncAmazon, syncCancellation, SyncClipboard, SyncClippings, SyncManager } from '~/sync';
+import {
+  SyncAmazon,
+  syncCancellation,
+  SyncClipboard,
+  SyncClippings,
+  SyncManager,
+} from '~/sync';
 
 addIcon('kindle', kindleIcon);
 

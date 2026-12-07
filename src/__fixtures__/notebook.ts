@@ -16,7 +16,13 @@ export const libraryHtml = `
   </div>
 </div>`;
 
-const highlight = (text: string, color: string, location: string, header: string, note = '') => `
+const highlight = (
+  text: string,
+  color: string,
+  location: string,
+  header: string,
+  note = ''
+) => `
   <div class="a-row a-spacing-base">
     <span id="annotationNoteHeader">${header}</span>
     <div class="a-row kp-notebook-highlight kp-notebook-selectable kp-notebook-highlight-${color}">

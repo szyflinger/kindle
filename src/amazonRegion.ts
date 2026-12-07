@@ -76,7 +76,9 @@ export const AmazonRegions: Record<AmazonAccountRegion, AmazonAccount> = {
 /** Finds the region matching a host such as "read.amazon.com" or "ler.amazon.com.br" */
 export const regionFromHost = (host: string): AmazonAccountRegion | undefined => {
   const entries = Object.entries(AmazonRegions) as [AmazonAccountRegion, AmazonAccount][];
-  return entries.find(([, account]) => new URL(account.kindleReaderUrl).hostname === host)?.[0];
+  return entries.find(
+    ([, account]) => new URL(account.kindleReaderUrl).hostname === host
+  )?.[0];
 };
 
 export const currentAmazonRegion = (): AmazonAccount => {

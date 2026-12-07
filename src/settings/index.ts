@@ -48,11 +48,9 @@ export class SettingsTab extends PluginSettingTab {
       .setName('Templates')
       .setDesc('Manage and edit templates for file names and highlight note content')
       .addButton((button) => {
-        button
-          .setButtonText('Manage')
-          .onClick(() => {
-            new TemplateEditorModal(this.app).show();
-          });
+        button.setButtonText('Manage').onClick(() => {
+          new TemplateEditorModal(this.app).show();
+        });
       });
   }
 

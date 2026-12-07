@@ -62,7 +62,7 @@ describe('ignoreBooks', () => {
 
   it('matches partial title with subtitle and series info', () => {
     const books = [
-      { title: 'Tress of the Emerald Sea: A Cosmere Novel (Hoid\'s Travails)' },
+      { title: "Tress of the Emerald Sea: A Cosmere Novel (Hoid's Travails)" },
       { title: 'Project Hail Mary' },
     ];
     const result = filterIgnored(books, ['Tress of the Emerald Sea']);

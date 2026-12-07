@@ -34,6 +34,8 @@ export default class SyncClipboard {
       return;
     }
 
-    await runLocalImport(this.syncManager, 'clipboard', 'Safari export', () => parsePayload(text));
+    await runLocalImport(this.syncManager, 'clipboard', 'Safari export', () =>
+      parsePayload(text)
+    );
   }
 }

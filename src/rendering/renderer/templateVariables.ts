@@ -1,7 +1,7 @@
 import moment from 'moment';
 
 import type { Book, BookHighlight, BookMetadata, Highlight } from '~/models';
-import { parseAuthors, shortenTitle } from '~/utils';
+import { lastHighlightedPosition, parseAuthors, shortenTitle } from '~/utils';
 
 import { generateAppLink } from './utils';
 
@@ -38,6 +38,9 @@ type FileTemplateVariables = CommonTemplateVariables & {
   authorUrl: string;
   highlightsCount: number;
   highlights: string;
+  /** Highest page / Kindle location among the book's highlights (not the reading position) */
+  lastHighlightedPage?: string;
+  lastHighlightedLocation?: string;
 };
 
 type HighlightTemplateVariables = CommonTemplateVariables & {
@@ -125,5 +128,6 @@ export const fileTemplateVariables = (
     authorUrl: metadata?.authorUrl,
     highlightsCount: highlights.length,
     highlights: renderedHighlights,
+    ...lastHighlightedPosition(highlights),
   };
 };

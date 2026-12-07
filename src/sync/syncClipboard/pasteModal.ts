@@ -28,7 +28,9 @@ export class PasteModal extends Modal {
     textarea.style.width = '100%';
 
     const buttons = this.contentEl.createDiv({ cls: 'modal-button-container' });
-    buttons.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.finish(null));
+    buttons
+      .createEl('button', { text: 'Cancel' })
+      .addEventListener('click', () => this.finish(null));
     buttons
       .createEl('button', { text: 'Import', cls: 'mod-cta' })
       .addEventListener('click', () => this.finish(textarea.value));

@@ -26,7 +26,7 @@ describe('FileNameRenderer', () => {
         title: 'Immunity to change: How to overcome it',
       };
       const metadata: Partial<BookMetadata> = {
-        publicationDate: '2010'
+        publicationDate: '2010',
       };
 
       const renderer = new FileNameRenderer('{{shortTitle}}');
@@ -38,11 +38,13 @@ describe('FileNameRenderer', () => {
         title: 'Immunity to change: How to overcome it',
       };
       const metadata: Partial<BookMetadata> = {
-        publicationDate: '2010'
+        publicationDate: '2010',
       };
 
       const renderer = new FileNameRenderer('{{longTitle}}');
-      expect(renderer.render(book, metadata)).toBe('Immunity to change - How to overcome it.md');
+      expect(renderer.render(book, metadata)).toBe(
+        'Immunity to change - How to overcome it.md'
+      );
     });
 
     it('File name with author', () => {
@@ -51,7 +53,7 @@ describe('FileNameRenderer', () => {
         author: 'John Doe',
       };
       const metadata: Partial<BookMetadata> = {
-        publicationDate: '2010'
+        publicationDate: '2010',
       };
 
       const renderer = new FileNameRenderer('{{author}}');
@@ -64,7 +66,7 @@ describe('FileNameRenderer', () => {
         author: 'John Doe',
       };
       const metadata: Partial<BookMetadata> = {
-        publicationDate: '2010'
+        publicationDate: '2010',
       };
 
       const renderer = new FileNameRenderer('{{publicationDate}} - {{author}}');

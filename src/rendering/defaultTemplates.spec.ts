@@ -23,6 +23,25 @@ const entry: BookHighlight = {
   ],
 };
 
+describe('pages and last highlighted page', () => {
+  const { fileRenderer } = getRenderers();
+
+  it('fills paginas (number) and ultima_pagina', () => {
+    const out = fileRenderer.render({ ...entry, metadata: { pages: '334 páginas' } });
+    expect(out).toContain('paginas: 334\n');
+    expect(out).toContain('ultima_pagina: 40\n');
+  });
+
+  it('leaves them empty when unknown', () => {
+    const out = fileRenderer.render({
+      book: entry.book,
+      highlights: [{ id: 'z', text: 'x' }],
+    });
+    expect(out).toContain('paginas: \n');
+    expect(out).toContain('ultima_pagina: \n');
+  });
+});
+
 describe('default templates', () => {
   const { fileRenderer, fileNameRenderer } = getRenderers();
 

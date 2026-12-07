@@ -47,7 +47,10 @@ export const runLocalImport = async (
       }
 
       const titleLower = book.title.toLowerCase().trim();
-      if (ignoredLower.length > 0 && ignoredLower.some((pattern) => titleLower.includes(pattern))) {
+      if (
+        ignoredLower.length > 0 &&
+        ignoredLower.some((pattern) => titleLower.includes(pattern))
+      ) {
         continue;
       }
 

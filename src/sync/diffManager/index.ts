@@ -1,3 +1,4 @@
+import matter from 'gray-matter';
 import _ from 'lodash';
 
 import type FileManager from '~/fileManager';
@@ -5,7 +6,7 @@ import type { Highlight } from '~/models';
 import type { Book, KindleFile } from '~/models';
 import { getRenderers } from '~/rendering';
 import { HighlightIdBlockRefPrefix } from '~/rendering/renderer';
-import { sb, StringBuffer } from '~/utils';
+import { lastHighlightedPosition, mergeFrontmatter, sb, StringBuffer } from '~/utils';
 
 import { diffLists } from './helpers';
 
@@ -81,10 +82,16 @@ export class DiffManager {
       .append(appendList)
       .toString();
 
+    const { lastHighlightedPage } = lastHighlightedPosition(remoteHighlights);
+    const withLastPage =
+      lastHighlightedPage && 'ultima_pagina' in matter(modifiedFileContents).data
+        ? mergeFrontmatter(modifiedFileContents, { ultima_pagina: lastHighlightedPage })
+        : modifiedFileContents;
+
     await this.fileManager.updateFile(
       this.kindleFile,
       remoteBook,
-      modifiedFileContents,
+      withLastPage,
       remoteHighlights.length
     );
   }
