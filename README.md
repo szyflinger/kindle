@@ -1,4 +1,4 @@
-# Kindle Highlights (iOS)
+# Kindle iOS
 
 Fork de [hadynz/obsidian-kindle-plugin](https://github.com/hadynz/obsidian-kindle-plugin) que **roda no Obsidian para iOS/iPadOS** (e continua funcionando no desktop). O plugin original é `isDesktopOnly` porque usa Electron (janela de login da Amazon) e módulos do Node (`fs`, `path`, `Buffer`). Aqui tudo isso foi trocado por APIs web/Obsidian. Templates, formato das notas, diff de highlights, ignorar livros e o menu "Resync" são os mesmos do original.
 

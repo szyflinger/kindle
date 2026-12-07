@@ -77,7 +77,7 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-sync',
-      name: 'Sync highlights',
+      name: 'Sync',
       callback: () => {
         this.showSyncModal();
       },
@@ -85,7 +85,7 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-import-clipboard',
-      name: 'Import highlights from Safari bookmarklet (clipboard)',
+      name: 'Import clipboard',
       callback: () => {
         this.syncClipboard.startSync().catch((error) => console.error(error));
       },
@@ -93,7 +93,7 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-remove-duplicates',
-      name: 'Delete duplicate notes',
+      name: 'Delete duplicates',
       callback: () => {
         removeDuplicateNotes(this.app, this.fileManager.getKindleFiles()).catch((error) =>
           console.error(error)
@@ -103,7 +103,7 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-migrate-properties',
-      name: 'Migrate properties to new format',
+      name: 'Migrate properties',
       callback: async () => {
         await this.migrateProperties();
       },
