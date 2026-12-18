@@ -3,6 +3,8 @@ import { Book, groupToBooks, readMyClippingsFile } from '@hadynz/kindle-clipping
 import type { BookHighlight, Highlight } from '~/models';
 import { hash } from '~/utils';
 
+import { isNotebookHtml, parseNotebookHtml } from './parseNotebookHtml';
+
 const toBookHighlight = (book: Book): BookHighlight => {
   return {
     book: {
@@ -26,6 +28,10 @@ const toBookHighlight = (book: Book): BookHighlight => {
 };
 
 export const parseBooks = (clippingsFileContent: string): BookHighlight[] => {
+  if (isNotebookHtml(clippingsFileContent)) {
+    return parseNotebookHtml(clippingsFileContent);
+  }
+
   const parsedRows = readMyClippingsFile(clippingsFileContent);
   const books = groupToBooks(parsedRows);
 

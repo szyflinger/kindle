@@ -94,7 +94,7 @@ export default class KindlePlugin extends Plugin {
 
     this.addCommand({
       id: 'kindle-import-clippings',
-      name: 'Import My Clippings',
+      name: 'Import file',
       callback: () => {
         // iOS only opens the file picker from a direct tap, so the command shows a button first
         new ClippingsPickerModal(this.app, () => {

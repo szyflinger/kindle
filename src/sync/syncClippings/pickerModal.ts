@@ -10,9 +10,9 @@ export class ClippingsPickerModal extends Modal {
   }
 
   onOpen(): void {
-    this.contentEl.createEl('h3', { text: 'Import My Clippings' });
+    this.contentEl.createEl('h3', { text: 'Import file' });
     this.contentEl.createEl('p', {
-      text: 'Choose the "My Clippings.txt" file from your Kindle.',
+      text: 'Choose "My Clippings.txt" or the HTML files exported from the Kindle app (you can pick several).',
     });
 
     new Setting(this.contentEl).addButton((button) =>

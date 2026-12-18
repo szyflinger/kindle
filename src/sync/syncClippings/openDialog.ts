@@ -1,7 +1,9 @@
+import { FILE_SEPARATOR } from './parseNotebookHtml';
+
 type DialogResponse = [content: string, canceled: boolean];
 
 /**
- * Lets the user pick "My Clippings.txt" using a standard web file input, which opens the
+ * Lets the user pick "My Clippings.txt" or one or more Kindle app "Export notebook" HTML files using a standard web file input, which opens the
  * native Files picker on iOS/Android and a file dialog on desktop. Must be called directly
  * from a user gesture (tap), otherwise iOS ignores the click.
  */
@@ -9,7 +11,8 @@ export const openDialog = (): Promise<DialogResponse> => {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.txt,text/plain';
+    input.accept = '.txt,.html,.htm,text/plain,text/html';
+    input.multiple = true;
     input.style.display = 'none';
     document.body.appendChild(input);
 
@@ -19,15 +22,14 @@ export const openDialog = (): Promise<DialogResponse> => {
     };
 
     input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (!file) {
+      const files = Array.from(input.files ?? []);
+      if (files.length === 0) {
         done(['', true]);
         return;
       }
 
-      file
-        .text()
-        .then((content) => done([content, false]))
+      Promise.all(files.map((file) => file.text()))
+        .then((contents) => done([contents.join(FILE_SEPARATOR), false]))
         .catch(() => done(['', true]));
     });
 
