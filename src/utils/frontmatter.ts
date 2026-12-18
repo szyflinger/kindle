@@ -13,15 +13,60 @@ const sanitize = (obj: any): any => {
   );
 };
 
+const FRONTMATTER_BLOCK = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** YAML for a single `key: value` entry, without the --- delimiters */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const dumpEntry = (key: string, value: any): string =>
+  matter
+    .stringify('', { [key]: value })
+    .replace(/^---\r?\n/, '')
+    .replace(/\r?\n---\s*$/, '')
+    .replace(/\s+$/, '');
+
+/**
+ * Sets the given keys in the note's frontmatter and leaves everything else exactly as written.
+ *
+ * Going through a YAML parser and serializer would rewrite the user's own properties, e.g. turn
+ * the unquoted link `up: [[livros.base]]` into a nested list `[["livros.base"]]`.
+ */
 export const mergeFrontmatter = (
   textWithFrontMatter: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   newFrontMatter: Record<string, any>
 ): string => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-  const cleanFrontmatter = sanitize(newFrontMatter);
-  const { data, content } = matter(textWithFrontMatter);
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-  const mergedFrontMatter = Object.assign({}, data, cleanFrontmatter);
-  return matter.stringify(content, mergedFrontMatter);
+  const cleanFrontmatter = sanitize(newFrontMatter) as Record<string, unknown>;
+  const block = FRONTMATTER_BLOCK.exec(textWithFrontMatter);
+
+  if (!block) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const { data, content } = matter(textWithFrontMatter);
+    return matter.stringify(content, Object.assign({}, data, cleanFrontmatter));
+  }
+
+  const eol = block[0].includes('\r\n') ? '\r\n' : '\n';
+  let lines = block[1] ? block[1].split(/\r?\n/) : [];
+
+  for (const [key, value] of Object.entries(cleanFrontmatter)) {
+    const entry = dumpEntry(key, value).split(/\r?\n/);
+    const keyLine = new RegExp(`^(?:${escapeRegExp(key)}|"${escapeRegExp(key)}"):(?:\\s|$)`);
+    const start = lines.findIndex((line) => keyLine.test(line));
+
+    if (start === -1) {
+      lines = [...lines, ...entry];
+      continue;
+    }
+
+    let end = start + 1;
+    while (end < lines.length && /^(\s+\S|-\s|-$)/.test(lines[end])) {
+      end += 1;
+    }
+    lines = [...lines.slice(0, start), ...entry, ...lines.slice(end)];
+  }
+
+  const rest = textWithFrontMatter.slice(block[0].length);
+  return `---${eol}${lines.join(eol)}${eol}---${eol}${rest}`;
 };
