@@ -18,6 +18,7 @@ import {
   SyncClippings,
   SyncManager,
 } from '~/sync';
+import { ClippingsPickerModal } from '~/sync/syncClippings/pickerModal';
 
 addIcon('kindle', kindleIcon);
 
@@ -88,6 +89,17 @@ export default class KindlePlugin extends Plugin {
       name: 'Import clipboard',
       callback: () => {
         this.syncClipboard.startSync().catch((error) => console.error(error));
+      },
+    });
+
+    this.addCommand({
+      id: 'kindle-import-clippings',
+      name: 'Import My Clippings',
+      callback: () => {
+        // iOS only opens the file picker from a direct tap, so the command shows a button first
+        new ClippingsPickerModal(this.app, () => {
+          this.syncClippings.startSync().catch((error) => console.error(error));
+        }).open();
       },
     });
 
