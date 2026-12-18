@@ -14,7 +14,7 @@ export const runLocalImport = async (
   syncManager: SyncManager,
   mode: SyncMode,
   sourceLabel: string,
-  parse: () => BookHighlight[]
+  parse: () => BookHighlight[] | Promise<BookHighlight[]>
 ): Promise<void> => {
   if (syncCancellation.isActive) {
     console.warn('Kindle: Sync already in progress, ignoring request');
@@ -27,7 +27,7 @@ export const runLocalImport = async (
     ee.emit('syncSessionStart', mode);
 
     ee.emit('syncLog', `Reading ${sourceLabel}…`);
-    const bookHighlights = parse();
+    const bookHighlights = await parse();
     ee.emit(
       'syncLog',
       `Parsed ${bookHighlights.length} book${

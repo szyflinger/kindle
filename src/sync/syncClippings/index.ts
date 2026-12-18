@@ -1,4 +1,5 @@
 import type { SyncManager } from '~/sync';
+import { enrichBooks } from '~/sync/enrichBooks';
 import { runLocalImport } from '~/sync/localImport';
 
 import { openDialog } from './openDialog';
@@ -19,7 +20,7 @@ export default class SyncKindleClippings {
 
     const content = clippingsContent;
     await runLocalImport(this.syncManager, 'my-clippings', 'My Clippings file', () =>
-      parseBooks(content)
+      enrichBooks(parseBooks(content))
     );
   }
 }
