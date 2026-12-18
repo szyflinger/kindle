@@ -27,6 +27,13 @@ const dumpEntry = (key: string, value: any): string =>
     .replace(/\s+$/, '');
 
 /**
+ * An unquoted `up: [[Note]]` is YAML for a list inside a list, which Obsidian shows as an invalid
+ * property. Quoting it (`up: "[[Note]]"`) makes it the link property Obsidian expects.
+ */
+const quoteBareWikilink = (line: string): string =>
+  line.replace(/^(\s*(?:-\s+|[^\s:#-][^:]*:\s+))(\[\[[^\]"]+\]\])\s*$/, '$1"$2"');
+
+/**
  * Sets the given keys in the note's frontmatter and leaves everything else exactly as written.
  *
  * Going through a YAML parser and serializer would rewrite the user's own properties, e.g. turn
@@ -66,6 +73,8 @@ export const mergeFrontmatter = (
     }
     lines = [...lines.slice(0, start), ...entry, ...lines.slice(end)];
   }
+
+  lines = lines.map(quoteBareWikilink);
 
   const rest = textWithFrontMatter.slice(block[0].length);
   return `---${eol}${lines.join(eol)}${eol}---${eol}${rest}`;
