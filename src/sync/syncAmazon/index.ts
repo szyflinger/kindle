@@ -2,6 +2,7 @@ import { Notice } from 'obsidian';
 
 import { currentAmazonRegion } from '~/amazonRegion';
 import { ee } from '~/eventEmitter';
+import { isSameBook } from '~/fileManager/bookMatching';
 import type { Book, KindleFile } from '~/models';
 import { scrapeBooks, scrapeHighlightsForBook } from '~/scraper';
 import { loadRemoteDom } from '~/scraper/loadRemoteDom';
@@ -76,14 +77,19 @@ export default class SyncAmazon {
     const success = await this.login();
 
     if (!success) {
+      ee.emit('resyncFailure', file, 'Kindle: could not connect to Amazon');
       return;
     }
 
     try {
       const remoteBooks = await scrapeBooks();
-      const remoteBook = remoteBooks.find((r) => r.id === file.book.id);
+      const remoteBook = remoteBooks.find((r) => isSameBook(file.frontmatter, r));
 
-      const highlights = await scrapeHighlightsForBook(file.book);
+      if (!remoteBook) {
+        throw new Error('This book is not in your Amazon notebook');
+      }
+
+      const highlights = await scrapeHighlightsForBook(remoteBook);
 
       const diffs = await this.syncManager.resyncBook(file, remoteBook, highlights);
 

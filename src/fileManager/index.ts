@@ -11,6 +11,7 @@ import {
   isSameBook,
   kindleFrontmatterFromData,
   normalizeShortTitle,
+  sameBookId,
   stripTimestampSuffix,
 } from './bookMatching';
 import { bookFilePath, bookToFrontMatter, frontMatterToBook } from './mappers';
@@ -22,7 +23,8 @@ export default class FileManager {
   constructor(private vault: Vault, private metadataCache: MetadataCache) {}
 
   public async readFile(file: KindleFile): Promise<string> {
-    return await this.vault.cachedRead(file.file);
+    // not cachedRead: the content is modified and written back
+    return await this.vault.read(file.file);
   }
 
   public getKindleFile(book: Book): KindleFile | undefined {
@@ -30,8 +32,9 @@ export default class FileManager {
 
     // Exact id first, then ASIN / same title+author (so a renamed or re-edited book is not duplicated)
     const kindleFile =
-      allSyncedFiles.find((file) => file.frontmatter.bookId === book.id) ??
-      allSyncedFiles.find((file) => isSameBook(file.frontmatter, book));
+      allSyncedFiles.find((file) =>
+        sameBookId({ ...file.frontmatter, id: file.frontmatter.bookId }, book)
+      ) ?? allSyncedFiles.find((file) => isSameBook(file.frontmatter, book));
 
     return kindleFile == null ? undefined : { ...kindleFile, book };
   }
@@ -268,8 +271,12 @@ export default class FileManager {
     remoteBook: Book,
     content: string,
     highlightsCount: number
-  ): Promise<void> {
+  ): Promise<boolean> {
     const frontmatterContent = this.generateBookContent(remoteBook, content, highlightsCount);
+
+    if (frontmatterContent === (await this.vault.read(kindleFile.file))) {
+      return false; // nothing changed: don't touch the file's modified date
+    }
 
     try {
       await this.vault.modify(kindleFile.file, frontmatterContent);
@@ -277,9 +284,11 @@ export default class FileManager {
       // This helps prevent performance issues when syncing many books
       await new Promise((resolve) => setTimeout(resolve, 50));
     } catch (error) {
-      console.error(`Error modifying e file (path="${kindleFile.file.path})"`);
+      console.error(`Error modifying file (path="${kindleFile.file.path}")`);
       throw error;
     }
+
+    return true;
   }
 
   /**

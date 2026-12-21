@@ -4,6 +4,7 @@ import { AmazonRegions, regionFromHost } from '~/amazonRegion';
 import type { AmazonAccountRegion, BookHighlight, Highlight } from '~/models';
 import { parseAuthor, parseImageUrl, parseToDateString } from '~/scraper/scrapeBooks';
 import { settingsStore } from '~/store';
+import { mergeBooks } from '~/sync/mergeBooks';
 import { hash } from '~/utils';
 
 /** JSON produced by the Safari bookmarklet (see bookmarklet/kindle-export.js) */
@@ -80,24 +81,6 @@ export const parsePayload = (text: string): BookHighlight[] => {
     }
   );
 
-  return mergeSameBooks(parsed);
-};
-
-/** Two library entries with the same title (e.g. two editions) must become one note, not two */
-const mergeSameBooks = (books: BookHighlight[]): BookHighlight[] => {
-  const byId = new Map<string, BookHighlight>();
-
-  for (const entry of books) {
-    const existing = byId.get(entry.book.id);
-
-    if (!existing) {
-      byId.set(entry.book.id, { ...entry, highlights: [...entry.highlights] });
-      continue;
-    }
-
-    const known = new Set(existing.highlights.map((h) => h.id));
-    existing.highlights.push(...entry.highlights.filter((h) => !known.has(h.id)));
-  }
-
-  return [...byId.values()];
+  // Two library entries of one book (e.g. two editions) must become one note, not two
+  return mergeBooks(parsed);
 };

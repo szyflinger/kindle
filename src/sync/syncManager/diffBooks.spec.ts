@@ -7,7 +7,7 @@ import { diffBooks } from './diffBooks';
 const book = (id: string, lastAnnotatedDate?: Date): Book => {
   return {
     id,
-    title: faker.lorem.words(3),
+    title: `Book ${id}`, // ids are derived from titles
     author: faker.name.findName(),
     lastAnnotatedDate,
   };

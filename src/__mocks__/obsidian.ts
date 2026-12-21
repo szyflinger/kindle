@@ -2,7 +2,18 @@
 export const requestUrl = jest.fn();
 export const normalizePath = (p: string): string => p.replace(/\/+/g, '/').replace(/^\//, '');
 export const Platform = { isMobile: false };
-export class Notice {}
+export class Notice {
+  static messages: string[] = [];
+  constructor(message: string) {
+    Notice.messages.push(message);
+  }
+  setMessage(): this {
+    return this;
+  }
+  hide(): void {
+    return;
+  }
+}
 export class Modal {}
 export class Plugin {}
 export class PluginSettingTab {}

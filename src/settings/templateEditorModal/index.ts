@@ -103,9 +103,11 @@ export default class TemplateEditorModal extends Modal {
       return;
     }
 
-    settingsStore.actions.setFileNameTemplate(this.values.name);
-    settingsStore.actions.setFileTemplate(this.values.file);
-    settingsStore.actions.setHighlightTemplate(this.values.highlight);
+    // An untouched default is stored as "none", so improvements to the default keep applying
+    const custom = (key: Key) => (this.values[key] === DEFAULTS[key] ? '' : this.values[key]);
+    settingsStore.actions.setFileNameTemplate(custom('name'));
+    settingsStore.actions.setFileTemplate(custom('file'));
+    settingsStore.actions.setHighlightTemplate(custom('highlight'));
     new Notice('Templates saved');
     this.close();
   }

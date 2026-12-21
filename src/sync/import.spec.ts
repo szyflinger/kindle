@@ -1,0 +1,309 @@
+import { Notice, requestUrl, TFile, TFolder } from 'obsidian';
+
+import FileManager from '~/fileManager';
+import type { Highlight } from '~/models';
+import { settingsStore } from '~/store';
+import { readFrontmatter } from '~/utils';
+
+import { parseBooks } from './syncClippings/parseBooks';
+import { FILE_SEPARATOR } from './syncClippings/parseNotebookHtml';
+import { runLocalImport } from './localImport';
+import SyncManager from './syncManager';
+
+// newer than the installed jest types
+type AsyncTimers = { advanceTimersByTimeAsync: (ms: number) => Promise<void> };
+type MemoryFile = TFile & { content: string };
+
+const createVault = (initial: Record<string, string> = {}) => {
+  const root = new TFolder();
+  root.path = '/';
+  const files: MemoryFile[] = [];
+  const add = (path: string, content: string) => {
+    const file = new TFile() as MemoryFile;
+    Object.assign(file, { path, name: path, basename: path.replace(/\.md$/, ''), content });
+    file.parent = root;
+    files.push(file);
+  };
+  Object.entries(initial).forEach(([path, content]) => add(path, content));
+
+  const modify = jest.fn((file: MemoryFile, content: string) => {
+    file.content = content;
+    return Promise.resolve();
+  });
+
+  const vault = {
+    getMarkdownFiles: () => files,
+    getAbstractFileByPath: (path: string) => files.find((f) => f.path === path) ?? null,
+    read: (file: MemoryFile) => Promise.resolve(file.content),
+    create: (path: string, content: string) => Promise.resolve(add(path, content)),
+    modify,
+  };
+  const cache = {
+    getFileCache: (file: MemoryFile) => ({ frontmatter: readFrontmatter(file.content) }),
+  };
+  const sync = new SyncManager(new FileManager(vault as never, cache as never));
+  const read = (path: string) => files.find((f) => f.path === path)?.content;
+
+  return { files, modify, sync, read };
+};
+
+const clip = (title: string, meta: string, text: string) =>
+  `\ufeff${title}\r\n- ${meta}\r\n\r\n${text}\r\n==========\r\n`;
+
+const DATE = 'Adicionado: sexta-feira, 18 de dezembro de 2026 01:35:10';
+
+const SEARCH = `<div data-component-type="s-search-result" data-asin="B07C82TMMD">
+  <img class="s-image" src="https://m.media-amazon.com/images/I/x._AC_UY218_.jpg">
+  <h2><span>Superinteligência: Caminhos, perigos, estratégias</span></h2>Nick Bostrom</div>`;
+
+const PRODUCT = `
+<div id="rpi-attribute-book_details-ebook_pages"><div class="rpi-attribute-value">512 páginas</div></div>
+<div id="rpi-attribute-book_details-publisher"><div class="rpi-attribute-value">Darkside Books</div></div>`;
+
+const amazon = requestUrl as unknown as jest.Mock;
+const run = (sync: SyncManager, content: string) =>
+  runLocalImport(sync, 'my-clippings', 'the file', () => parseBooks(content));
+
+const h = (id: string, text: string, page?: string): Highlight => ({ id, text, page });
+
+beforeEach(() => {
+  amazon.mockReset();
+  amazon.mockImplementation(({ url }: { url: string }) =>
+    Promise.resolve({ status: 200, text: url.includes('/s?k=') ? SEARCH : PRODUCT })
+  );
+  (Notice as unknown as { messages: string[] }).messages = [];
+  settingsStore.actions.setHighlightTemplate('');
+  settingsStore.actions.setFileTemplate('');
+});
+
+describe('My Clippings in Portuguese', () => {
+  it('reads month, local time, page, location and author', () => {
+    const [entry] = parseBooks(
+      clip(
+        'Livro (Bostrom, Nick)',
+        `Seu destaque na página 12 | posição 218-219 | ${DATE}`,
+        'A'
+      )
+    );
+    expect(entry.book.author).toBe('Nick Bostrom');
+    expect(entry.highlights[0]).toMatchObject({ page: '12', location: '218' });
+    expect(entry.highlights[0].createdDate).toEqual(new Date(2026, 11, 18, 1, 35, 10));
+  });
+
+  it('does not confuse page and location when there is only one', () => {
+    const [byPage] = parseBooks(clip('A (B)', `Seu destaque na página 7 | ${DATE}`, 'x'));
+    const [byLocation] = parseBooks(
+      clip('Sem autor', `Seu destaque ou posição 9 | ${DATE}`, 'x')
+    );
+    expect([byPage.highlights[0].page, byPage.highlights[0].location]).toEqual([
+      '7',
+      undefined,
+    ]);
+    expect([byLocation.highlights[0].page, byLocation.highlights[0].location]).toEqual([
+      undefined,
+      '9',
+    ]);
+  });
+
+  it('attaches notes of page-only documents and still reads English files', () => {
+    const [pdf] = parseBooks(
+      clip('P (Q)', `Seu destaque na página 7 | ${DATE}`, 'texto') +
+        clip('P (Q)', `Sua nota na página 7 | ${DATE}`, 'minha nota')
+    );
+    expect(pdf.highlights[0].note).toBe('minha nota');
+
+    const [en] = parseBooks(
+      clip(
+        'A (B)',
+        'Your Highlight on page 3 | Location 40-41 | Added on Friday, December 18, 2026 3:35:10 PM',
+        'x'
+      )
+    );
+    expect(en.highlights[0]).toMatchObject({ page: '3', location: '40' });
+    expect(en.highlights[0].createdDate).toEqual(new Date(2026, 11, 18, 15, 35, 10));
+  });
+
+  it('accepts a mix of My Clippings and HTML files, merging the same book', () => {
+    const html = `<div class="bookTitle">Livro</div><div class="authors">Nick Bostrom</div>
+      <div class="noteHeading">Destaque(<span class="annotation_blue">Azul</span>) - Posição 1.300</div>
+      <div class="noteText">do app</div>`;
+    const books = parseBooks(
+      [
+        clip('Livro (Bostrom, Nick)', `Seu destaque ou posição 2 | ${DATE}`, 'do kindle'),
+        html,
+      ].join(FILE_SEPARATOR)
+    );
+    expect(books).toHaveLength(1);
+    expect(books[0].highlights.map((x) => [x.text, x.location])).toEqual([
+      ['do kindle', '2'],
+      ['do app', '1300'],
+    ]);
+  });
+});
+
+describe('importing into the vault', () => {
+  const FILE = clip(
+    'Superinteligência (Bostrom, Nick)',
+    `Seu destaque ou posição 218 | ${DATE}`,
+    'Dentro do seu crânio'
+  );
+
+  it('creates a complete note', async () => {
+    const { sync, read } = createVault();
+    await run(sync, FILE);
+
+    expect(readFrontmatter(read('Superinteligência.md'))).toMatchObject({
+      livro: 'Superinteligência',
+      autor: '[[Nick Bostrom]]',
+      asin: 'B07C82TMMD',
+      pages: 512,
+    });
+    expect(read('Superinteligência.md')).toContain('18/12/2026 - [posição 218](kindle://');
+    expect((Notice as unknown as { messages: string[] }).messages.pop()).toContain(
+      '1 book, 1 new highlight'
+    );
+  });
+
+  it('repairs and completes an old note, once, keeping what the user wrote', async () => {
+    const old = `---
+up:
+  - - livros.base
+autor:
+  - - Nick Bostrom
+asin: null
+pages:
+nota: 9
+kindle-bookId: '1'
+kindle-title: Superinteligência
+kindle-author: Nick Bostrom
+---
+# Destaques
+Dentro do seu crânio ^ref-1
+***
+# Log
+meu texto
+`;
+    const { sync, read, modify, files } = createVault({ 'Superinteligência.md': old });
+    await run(sync, FILE);
+
+    const note = read('Superinteligência.md');
+    expect(files).toHaveLength(1);
+    expect(readFrontmatter(note)).toMatchObject({
+      up: '[[livros.base]]',
+      autor: '[[Nick Bostrom]]',
+      asin: 'B07C82TMMD',
+      pages: 512,
+      nota: 9,
+      'kindle-bookId': '1',
+      'kindle-highlightsCount': 1,
+    });
+    expect(note).toMatch(/\*\*\*\n# Log\nmeu texto\n$/);
+    expect(note.match(/crânio/g)).toHaveLength(1);
+
+    modify.mockClear();
+    amazon.mockClear();
+    await run(sync, FILE);
+    expect(modify).not.toHaveBeenCalled();
+    expect(amazon).not.toHaveBeenCalled();
+  });
+
+  it('gives up on Amazon after repeated failures but still writes every book', async () => {
+    jest.useFakeTimers({ doNotFake: ['Date'] } as never);
+    amazon.mockResolvedValue({ status: 200, text: 'captchacharacters' });
+    const { sync, files } = createVault();
+    const titles = ['Um', 'Dois', 'Tres', 'Quatro', 'Cinco'];
+    const done = run(
+      sync,
+      titles
+        .map((t) => clip(`${t} (Autor)`, `Seu destaque ou posição 1 | ${DATE}`, t))
+        .join('')
+    );
+    await (jest as unknown as AsyncTimers).advanceTimersByTimeAsync(20000);
+    await done;
+    jest.useRealTimers();
+
+    expect(files).toHaveLength(5);
+    expect(amazon).toHaveBeenCalledTimes(3);
+  });
+
+  it('says so when the file has no highlights', async () => {
+    const { sync, files } = createVault();
+    await run(sync, 'qualquer coisa');
+    expect(files).toHaveLength(0);
+  });
+});
+
+describe('updating a note', () => {
+  const book = { id: '5', title: 'Livro', author: 'Autor' };
+  const setup = async (first: Highlight[]) => {
+    settingsStore.actions.setDownloadBookMetadata(false);
+    const vault = createVault();
+    await vault.sync.syncBook(book, first);
+    return vault;
+  };
+  afterEach(() => settingsStore.actions.setDownloadBookMetadata(true));
+
+  it('adds new highlights before "# Log", in reading order', async () => {
+    const { sync, read } = await setup([h('1', 'primeiro', '1'), h('3', 'terceiro', '3')]);
+    const all = ['primeiro', 'segundo', 'terceiro', 'quarto', 'quinto'];
+    await sync.syncBook(
+      book,
+      all.map((t, i) => h(String(i + 1), t, String(i + 1)))
+    );
+
+    const note = read('Livro.md');
+    const order = [...all, '# Log'].map((t) => note.indexOf(t));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(note).toContain('[página 5]()\n***\n\n# Log');
+    expect(readFrontmatter(note).ultima_pagina).toBe(5);
+  });
+
+  it('respects a note the user reorganized', async () => {
+    const { sync, files, read } = await setup([h('1', 'primeiro', '1')]);
+    files[0].content = files[0].content.replace('[página 1]()\n***', 'comentário meu');
+    await sync.syncBook(book, [h('1', 'primeiro', '1'), h('2', 'segundo', '2')]);
+    expect(read('Livro.md')).toMatch(/primeiro \^ref-1\n\ncomentário meu\nsegundo \^ref-2/);
+  });
+
+  it('does not lose a highlight whose id collides with another', async () => {
+    const { sync, read } = await setup([h('77', 'um trecho qualquer')]);
+    const both = [h('77', 'um trecho qualquer'), h('77', 'trecho totalmente diferente')];
+    expect(await sync.syncBook(book, both)).toBe(1);
+    expect(await sync.syncBook(book, both)).toBe(0);
+    expect(read('Livro.md')).toContain('trecho totalmente diferente');
+  });
+
+  it('does not repeat a highlight that another source spells a little differently', async () => {
+    const { sync } = await setup([h('1', 'Dentro do seu “crânio”, se encontra')]);
+    expect(await sync.syncBook(book, [h('2', 'Dentro do seu "crânio",  se encontra ')])).toBe(
+      0
+    );
+  });
+
+  it('keeps the highlight count and last page when a file has fewer highlights', async () => {
+    const { sync, read } = await setup([h('1', 'primeiro', '10'), h('2', 'segundo', '90')]);
+    await sync.syncBook(book, [h('1', 'primeiro', '10')]);
+    expect(readFrontmatter(read('Livro.md'))).toMatchObject({
+      'kindle-highlightsCount': 2,
+      ultima_pagina: 90,
+    });
+  });
+
+  it('does not mix up two unrelated books that share an id', async () => {
+    const { sync, files } = await setup([h('1', 'x')]);
+    await sync.syncBook({ id: '5', title: 'Outra obra', author: 'Fulana' }, [h('1', 'y')]);
+    expect(files.map((f) => f.path)).toEqual(['Livro.md', 'Outra obra.md']);
+  });
+
+  it('writes valid properties for a title with ": " and quotes', async () => {
+    settingsStore.actions.setDownloadBookMetadata(false);
+    const { sync, files } = createVault();
+    await sync.syncBook({ id: '9', title: 'Guerra: arte: o "livro"', author: 'A "B" C' }, [
+      h('1', 'x'),
+    ]);
+    expect(readFrontmatter(files[0].content)).toMatchObject({
+      livro: 'Guerra: arte',
+      autor: '[[A "B" C]]',
+    });
+  });
+});

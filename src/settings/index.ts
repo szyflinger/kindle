@@ -1,5 +1,4 @@
-import _ from 'lodash';
-import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
+import { App, Notice, PluginSettingTab, Setting, TFolder } from 'obsidian';
 import { get } from 'svelte/store';
 
 import type KindlePlugin from '~/.';
@@ -15,10 +14,6 @@ import { settingsStore } from '~/store';
 import TemplateEditorModal from './templateEditorModal';
 
 const { moment } = window;
-
-type AdapterFile = {
-  type: 'folder' | 'file';
-};
 
 export class SettingsTab extends PluginSettingTab {
   constructor(app: App, plugin: KindlePlugin, private fileManager: FileManager) {
@@ -119,7 +114,7 @@ export class SettingsTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName('Safari bookmarklet')
       .setDesc(
-        'Works on iPhone/iPad without any cookie. 1) Copy it, 2) in Safari bookmark any page, then edit the bookmark and replace its address with the copied text, 3) open your Kindle notebook (read.amazon.com/notebook), sign in, scroll the library to load all books, tap the bookmark, then Copy, 4) in Obsidian run "Sync highlights" → "Safari bookmarklet (clipboard)".'
+        'Works on iPhone/iPad without any cookie. 1) Copy it, 2) in Safari bookmark any page, then edit the bookmark and replace its address with the copied text, 3) open your Kindle notebook (read.amazon.com/notebook), sign in, scroll the library to load all books, tap the bookmark, then Copy, 4) in Obsidian run "Import clipboard".'
       )
       .addButton((button) =>
         button.setButtonText('Copy bookmarklet').onClick(async () => {
@@ -159,15 +154,14 @@ export class SettingsTab extends PluginSettingTab {
       .setName('Highlights folder location')
       .setDesc('Vault folder to use for writing book highlight notes')
       .addDropdown((dropdown) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-        const files = (this.app.vault.adapter as any).files as AdapterFile[];
-        const folders = _.pickBy(files, (val) => {
-          return val.type === 'folder';
-        });
-
-        Object.keys(folders).forEach((val) => {
-          dropdown.addOption(val, val);
-        });
+        this.app.vault
+          .getAllLoadedFiles()
+          .filter((file) => file instanceof TFolder)
+          .map((folder) => folder.path)
+          .sort((a, b) => a.localeCompare(b))
+          .forEach((path) => {
+            dropdown.addOption(path, path);
+          });
         return dropdown.setValue(get(settingsStore).highlightsFolder).onChange((value) => {
           settingsStore.actions.setHighlightsFolder(value);
         });
@@ -178,7 +172,7 @@ export class SettingsTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName('Download book metadata')
       .setDesc(
-        'Download extra book metadata from Amazon.com (Amazon sync only). Switch off to speed sync'
+        'Get pages, publisher, ISBN and publication date from the Amazon product page. For imported files, also finds the ASIN, cover and link. Switch off to speed up sync'
       )
       .addToggle((toggle) =>
         toggle.setValue(get(settingsStore).downloadBookMetadata).onChange((value) => {
@@ -226,12 +220,14 @@ export class SettingsTab extends PluginSettingTab {
 
   private sponsorMe(): void {
     new Setting(this.containerEl)
-      .setName('Sponsor')
+      .setName('Original plugin')
       .setDesc(
-        'Has this plugin enhanced your workflow? Say thanks as a one-time payment and buy me a coffee'
+        'This is a fork of Kindle Highlights by Hady Osman. Support the original author'
       )
-      .addButton((bt) => {
-        bt.buttonEl.outerHTML = `<a href="https://www.buymeacoffee.com/hadynz"><img style="height: 35px;" src="https://img.buymeacoffee.com/button-api/?text=Buy me a coffee&emoji=&slug=hadynz&button_colour=BD5FFF&font_colour=ffffff&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00"></a>`;
-      });
+      .addButton((button) =>
+        button.setButtonText('Buy him a coffee').onClick(() => {
+          window.open('https://www.buymeacoffee.com/hadynz');
+        })
+      );
   }
 }

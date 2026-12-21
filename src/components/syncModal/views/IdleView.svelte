@@ -94,7 +94,7 @@
           <option value="" disabled>Select a sync method…</option>
           <option value="amazon">Amazon Cloud (cookie)</option>
           <option value="clipboard">Safari bookmarklet (clipboard)</option>
-          <option value="my-clippings">Upload "My Clippings" file</option>
+          <option value="my-clippings">File (My Clippings or Kindle app)</option>
         </select>
 
         <button

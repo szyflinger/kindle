@@ -65,7 +65,7 @@ describe('default templates', () => {
     const out = fileRenderer.render(entry);
     expect(out).toContain('Primeira');
     expect(out).toMatch(
-      / - \[página 12\]\(kindle:\/\/book\?action=open&asin=B1&location=120\)/
+      /\n\[página 12\]\(kindle:\/\/book\?action=open&asin=B1&location=120\)/
     );
     expect(out).toContain('24/10/2021 - [página 40]');
     expect(out).toContain('minha nota');
@@ -75,6 +75,6 @@ describe('default templates', () => {
   it('shows no date (instead of today) when the highlight has none', () => {
     const out = fileRenderer.render(entry);
     expect(out).not.toContain(`${new Date().getFullYear()}`.padStart(4, '0') + '\n');
-    expect(out).toMatch(/\n - \[página 12\]/);
+    expect(out).toMatch(/\n\[página 12\]/);
   });
 });

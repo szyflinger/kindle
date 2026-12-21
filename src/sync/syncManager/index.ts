@@ -5,6 +5,7 @@ import type { Book, BookMetadata, Highlight, KindleFile } from '~/models';
 import { getRenderers } from '~/rendering';
 import { scrapeBookMetadata } from '~/scraper';
 import { settingsStore } from '~/store';
+import { emptyProperties, filledProperties } from '~/utils';
 
 import type { DiffResult } from '../diffManager';
 import { DiffManager } from '../diffManager';
@@ -40,20 +41,28 @@ export default class SyncManager {
     });
   }
 
-  public async syncBook(book: Book, highlights: Highlight[]): Promise<void> {
+  /** The note this book already has in the vault, if any */
+  public async findNote(book: Book): Promise<KindleFile | undefined> {
+    return (
+      this.fileManager.getKindleFile(book) ??
+      (await this.fileManager.findKindleFileOnDisk(book))
+    );
+  }
+
+  /** Creates or updates the book's note. Returns how many highlights were added. */
+  public async syncBook(book: Book, highlights: Highlight[]): Promise<number> {
     if (highlights.length === 0) {
-      return; // No highlights for book. Skip sync
+      return 0; // No highlights for book. Skip sync
     }
 
-    const file =
-      this.fileManager.getKindleFile(book) ??
-      (await this.fileManager.findKindleFileOnDisk(book));
+    const file = await this.findNote(book);
 
     if (file == null) {
       await this.createBook(book, highlights);
-    } else {
-      await this.resyncBook(file, book, highlights);
+      return highlights.length;
     }
+
+    return (await this.resyncBook(file, book, highlights)).length;
   }
 
   public async resyncBook(
@@ -64,12 +73,42 @@ export default class SyncManager {
     const diffManager = await DiffManager.create(this.fileManager, file);
 
     const diffs = diffManager.diff(remoteHighlights);
+    const renderedNote = await this.renderForEmptyProperties(
+      diffManager.content,
+      remoteBook,
+      remoteHighlights
+    );
 
-    if (diffs.length > 0) {
-      await diffManager.applyDiffs(remoteBook, remoteHighlights, diffs);
-    }
+    await diffManager.applyDiffs(remoteBook, remoteHighlights, diffs, renderedNote);
 
     return diffs;
+  }
+
+  /**
+   * Renders the book again so properties still empty in its note can be filled in. The product
+   * page is only downloaded when one of them depends on it.
+   */
+  private async renderForEmptyProperties(
+    note: string,
+    book: Book,
+    highlights: Highlight[]
+  ): Promise<string | undefined> {
+    const empty = emptyProperties(note);
+    if (empty.length === 0) {
+      return undefined;
+    }
+
+    const render = (metadata?: BookMetadata): string =>
+      getRenderers().fileRenderer.render({ book, highlights, metadata });
+
+    const withoutMetadata = render();
+    const filledAlready = filledProperties(withoutMetadata);
+    const probe = filledProperties(
+      render({ pages: '1', isbn: '1', publicationDate: '1', publisher: '1', authorUrl: '1' })
+    );
+    const needsMetadata = empty.some((k) => probe.includes(k) && !filledAlready.includes(k));
+
+    return needsMetadata ? render(await this.syncMetadata(book)) : withoutMetadata;
   }
 
   private async createBook(book: Book, highlights: Highlight[]): Promise<void> {

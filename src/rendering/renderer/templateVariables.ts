@@ -80,7 +80,9 @@ export const commonTemplateVariables = (book: Partial<Book>): FileNameTemplateVa
     title: shortenTitle(book.title),
     shortTitle: shortenTitle(book.title),
     longTitle: book.title,
-    lastAnnotatedDate: moment(book.lastAnnotatedDate).format('YYYY-MM-DD').toString(),
+    lastAnnotatedDate: book.lastAnnotatedDate
+      ? moment(book.lastAnnotatedDate).format('YYYY-MM-DD')
+      : undefined,
     ...authorsTemplateVariables(book.author),
   };
 };

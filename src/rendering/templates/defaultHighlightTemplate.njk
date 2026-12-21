@@ -1,4 +1,4 @@
 {{ text }}
 
-{{createdDate|date("DD/MM/YYYY")}} - [página {{page}}]({{appLink}}){% if note %}{{note}}{% endif %}
+{% if createdDate %}{{createdDate|date("DD/MM/YYYY")}}{% if page or location %} - {% endif %}{% endif %}{% if page %}[página {{page}}]({{appLink}}){% elif location %}[posição {{location}}]({{appLink}}){% endif %}{% if note %}{{note}}{% endif %}
 ***

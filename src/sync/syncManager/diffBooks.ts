@@ -1,10 +1,11 @@
 import _ from 'lodash';
 import moment from 'moment';
 
+import { sameBookId } from '~/fileManager/bookMatching';
 import type { Book } from '~/models';
 
 const isEqual = (book1: Book, book2: Book): boolean => {
-  return book1.id === book2.id;
+  return sameBookId(book1, book2);
 };
 
 const isSameDate = (date1: Date | undefined, date2: Date | undefined): boolean => {
@@ -38,5 +39,5 @@ export const diffBooks = (
     vaultBooks.some((v) => isEqual(v, remote) && updatedSince(remote, lastSyncDate))
   );
 
-  return _.uniqBy([...newBooks, ...diffAnnotatedDates, ...updatedBooks], (book) => book.id);
+  return _.uniq([...newBooks, ...diffAnnotatedDates, ...updatedBooks]);
 };

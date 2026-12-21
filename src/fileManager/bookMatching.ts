@@ -35,9 +35,24 @@ export const stripTimestampSuffix = (basename: string): string =>
   basename.replace(TimestampSuffix, '$1');
 
 export const normalizeShortTitle = (title: string): string =>
-  fold(shortenTitle(title ?? ''))
+  fold(shortenTitle(String(title ?? '')))
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+/**
+ * Book ids are 16-bit hashes of the title, so two unrelated titles can share one. An equal id
+ * only counts when the title or the author agrees (either may have been edited in the note).
+ */
+export const sameBookId = (
+  a: { id: string; title?: string; author?: string },
+  b: { id: string; title?: string; author?: string }
+): boolean =>
+  a.id != null &&
+  String(a.id) === String(b.id) &&
+  (!a.title ||
+    !b.title ||
+    normalizeShortTitle(a.title) === normalizeShortTitle(b.title) ||
+    sameAuthor(a.author, b.author));
 
 /**
  * Two entries are the same book if they share the book id or ASIN, or if they have the same
@@ -45,10 +60,10 @@ export const normalizeShortTitle = (title: string): string =>
  * slightly between the Amazon notebook and My Clippings).
  */
 export const isSameBook = (
-  existing: Pick<KindleFrontmatter, 'bookId' | 'title' | 'author' | 'asin'>,
+  existing: Pick<KindleFrontmatter, 'bookId' | 'title' | 'author'> & { asin?: string },
   book: Pick<Book, 'id' | 'title' | 'author' | 'asin'>
 ): boolean => {
-  if (existing.bookId != null && existing.bookId === book.id) {
+  if (sameBookId({ ...existing, id: existing.bookId }, book)) {
     return true;
   }
 

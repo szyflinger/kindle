@@ -44,6 +44,11 @@ export const normalizeCookie = (value: string): string =>
     .replace(/[\r\n]+/g, ' ')
     .trim();
 
+// Default highlight template up to 1.0.11, which left "- [página ]()" on highlights without a page.
+// The editor saves the default text as if it were customized, so it has to be recognized here.
+const OLD_DEFAULT_HIGHLIGHT_TEMPLATE =
+  '{{ text }}\n\n{{createdDate|date("DD/MM/YYYY")}} - [página {{page}}]({{appLink}}){% if note %}{{note}}{% endif %}\n***';
+
 const createSettingsStore = () => {
   const store = writable(DEFAULT_SETTINGS);
 
@@ -56,6 +61,10 @@ const createSettingsStore = () => {
     const settings: Settings = {
       ...data,
       lastSyncDate: data.lastSyncDate ? new Date(data.lastSyncDate) : undefined,
+      highlightTemplate:
+        data.highlightTemplate?.trim() === OLD_DEFAULT_HIGHLIGHT_TEMPLATE
+          ? undefined
+          : data.highlightTemplate,
     };
 
     store.set(settings);

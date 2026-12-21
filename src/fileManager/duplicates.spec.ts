@@ -48,9 +48,7 @@ const setup = (files: (TFile & { content: string })[]) => {
 describe('book matching', () => {
   it('matches by id, asin, or same short title + author', () => {
     const fm = { bookId: '1', title: 'Inferno', author: 'Dan Brown', asin: 'A' };
-    expect(isSameBook(fm, book({ id: '1', title: 'x', author: 'y', asin: undefined }))).toBe(
-      true
-    );
+    expect(isSameBook(fm, book({ id: '1', title: 'x', asin: undefined }))).toBe(true);
     expect(isSameBook(fm, book({ id: '2', title: 'Other', author: 'Z', asin: 'A' }))).toBe(
       true
     );
@@ -63,6 +61,12 @@ describe('book matching', () => {
     expect(
       isSameBook(fm, book({ id: '2', title: 'Inferno', author: 'Dante Alighieri', asin: 'B' }))
     ).toBe(false);
+  });
+
+  it('does not match unrelated books whose 16-bit ids collide', () => {
+    const fm = { bookId: '1', title: 'Inferno', author: 'Dan Brown' };
+    const other = book({ id: '1', title: 'x', author: 'y', asin: undefined });
+    expect(isSameBook(fm, other)).toBe(false);
   });
 
   it('normalizes author order, case and accents', () => {
@@ -113,6 +117,8 @@ describe('finding duplicate notes', () => {
       title: bookData.title,
       author: bookData.author,
       asin: bookData.asin,
+      bookImageUrl: undefined,
+      highlightsCount: 1,
     },
   });
   const withCtime = (f: TFile, ctime: number) => {

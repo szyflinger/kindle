@@ -98,7 +98,7 @@ export default class KindlePlugin extends Plugin {
       callback: () => {
         // iOS only opens the file picker from a direct tap, so the command shows a button first
         new ClippingsPickerModal(this.app, () => {
-          this.syncClippings.startSync().catch((error) => console.error(error));
+          this.importFile();
         }).open();
       },
     });
@@ -207,9 +207,19 @@ export default class KindlePlugin extends Plugin {
   private showSyncModal(): void {
     new SyncModal(this.app, {
       onOnlineSync: () => this.startAmazonSync(),
-      onMyClippingsSync: () => this.syncClippings.startSync(),
+      onMyClippingsSync: () => this.importFile(),
       onClipboardSync: () => this.syncClipboard.startSync(),
     }).show();
+  }
+
+  private importFile(): void {
+    this.syncClippings.startSync().catch((error) => {
+      console.error('Kindle: could not read the file', error);
+      new Notice(
+        'Kindle: could not read the file. If it is in iCloud, download it first.',
+        8000
+      );
+    });
   }
 
   private async startAmazonSync(): Promise<void> {

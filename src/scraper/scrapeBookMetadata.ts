@@ -13,18 +13,18 @@ type PopoverData = {
   inlineContent: string;
 };
 
-/**
- * Kindle edition page count from the product page's "book details" carousel
- * (same markup in every store/language, e.g. "334 páginas", "334 pages").
- */
-export const parseEbookPages = ($: Root): string | undefined => {
-  const text = $('#rpi-attribute-book_details-ebook_pages .rpi-attribute-value')
+/** Value from the product page's "book details" carousel (same ids in every store/language) */
+const parseCarouselValue = ($: Root, name: string): string | undefined =>
+  $(`#rpi-attribute-book_details-${name} .rpi-attribute-value`)
     .first()
     .text()
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim() || undefined;
 
-  return /\d/.test(text) ? text : undefined;
+/** Kindle edition page count, e.g. "334 páginas" or "334 pages" */
+export const parseEbookPages = ($: Root): string | undefined => {
+  const text = parseCarouselValue($, 'ebook_pages');
+  return /\d/.test(text ?? '') ? text : undefined;
 };
 
 const parseDetailsList = ($: Root): Omit<BookMetadata, 'authorUrl'> => {
@@ -37,18 +37,19 @@ const parseDetailsList = ($: Root): Omit<BookMetadata, 'authorUrl'> => {
       .text()
       .replace(/[\n\r]+/g, '')
       .replace(':', '')
-      .replace(/[^\w\s]/gi, ''); // Strip all chars except alpha numeric and spaces
+      .replace(/[^\w\s]/gi, '') // Strip all chars except alpha numeric and spaces
+      .trim();
 
-    const value = $('span:nth-child(2)', currentEl).text();
+    const value = $('span:nth-child(2)', currentEl).text().trim();
 
     return { ...accumulator, [key]: value };
   }, {});
 
   return {
-    isbn: result['Page numbers source ISBN'],
+    isbn: result['Page numbers source ISBN'] ?? result['ISBN13'] ?? result['ISBN10'],
     pages: result['Print length'] ?? parseEbookPages($),
-    publicationDate: result['Publication date'],
-    publisher: result['Publisher'],
+    publicationDate: result['Publication date'] ?? parseCarouselValue($, 'publication_date'),
+    publisher: result['Publisher'] ?? parseCarouselValue($, 'publisher'),
   };
 };
 
@@ -76,7 +77,7 @@ const parseAuthorUrl = ($: Root): string | null => {
   const region = currentAmazonRegion();
   const domainURL = `https://${region.hostname}`;
   const href = $('a.a-size-base.a-link-normal.a-text-normal').attr('href');
-  return href ? `${domainURL}/${href}` : domainURL;
+  return href ? new URL(href, domainURL).href : domainURL;
 };
 
 export const parseBookMetadata = ($: Root): BookMetadata => {

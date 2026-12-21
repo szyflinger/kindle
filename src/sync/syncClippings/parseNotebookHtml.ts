@@ -17,7 +17,7 @@ const COLORS: Record<string, Highlight['color']> = {
   laranja: 'orange',
 };
 
-const NOTE_WORDS = /^(nota|note|notiz|nota)\b/i;
+const NOTE_WORDS = /^(nota|note|notiz)\b/i;
 
 export const isNotebookHtml = (content: string): boolean =>
   content.includes('class="noteHeading"') || content.includes("class='noteHeading'");
@@ -43,12 +43,15 @@ const parseOne = (html: string): BookHighlight | undefined => {
   $('.noteHeading').each((_, el) => {
     const heading = $(el);
     const headingText = clean(heading.text());
-    const text = clean(heading.nextAll('.noteText').first().text());
+    // the text right after this heading; a bookmark has none and must not take the next one's
+    const text = clean(heading.nextUntil('.noteHeading', '.noteText').first().text());
     if (!text) {
       return;
     }
 
-    const location = /(?:posi[çc][ãa]o|location|loc\.?)\s+([\d-]+)/i.exec(headingText)?.[1];
+    const location = /(?:posi[çc][ãa]o|location|loc\.?)\s+([\d.,]+)/i
+      .exec(headingText)?.[1]
+      .replace(/[.,]/g, '');
     const page = /(?:p[áa]gina|page)\s+([\w.-]+)/i.exec(headingText)?.[1];
     const colorName = clean(heading.find('span[class^="annotation_"]').first().text());
     const color = COLORS[colorName.toLowerCase()];

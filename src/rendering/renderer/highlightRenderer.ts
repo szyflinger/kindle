@@ -20,7 +20,7 @@ export default class HighlightRenderer {
     this.nunjucks = new Environment(null, { autoescape: false });
     this.nunjucks.addExtension('BlockRef', new BlockReferenceExtension());
     this.nunjucks.addFilter('date', (value: unknown, format?: string) =>
-      value ? (dateFilter as (d: unknown, f?: string) => string)(value, format) : ''
+      value ? (dateFilter as unknown as (d: unknown, f?: string) => string)(value, format) : ''
     );
   }
 

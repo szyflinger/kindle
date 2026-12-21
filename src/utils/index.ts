@@ -5,3 +5,4 @@ export * from './hash';
 export * from './stringBuffer';
 export * from './parseAuthor';
 export * from './lastHighlightedPosition';
+export * from './noteFrontmatter';
