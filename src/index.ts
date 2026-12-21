@@ -38,8 +38,8 @@ export default class KindlePlugin extends Plugin {
   private syncClipboard!: SyncClipboard;
   private ribbonIconEl!: HTMLElement;
   private statusBarEl!: HTMLElement;
-  /** Notes already checked in this session, so books Amazon has no data for are not retried */
-  private completionTried = new Set<string>();
+  /** Notes Amazon had no data for in this session, so each sync does not ask again */
+  private withoutData = new Set<string>();
   private storeUnsubscribe: (() => void) | undefined;
 
   public async onload(): Promise<void> {
@@ -274,11 +274,11 @@ export default class KindlePlugin extends Plugin {
     // Books without new highlights are skipped by the sync, so complete their notes here
     const { amazonCookie, downloadBookMetadata } = get(settingsStore);
     if (amazonCookie && downloadBookMetadata) {
-      const pending = this.fileManager
+      const notes = this.fileManager
         .getKindleFiles()
-        .filter((note) => note.book.asin && !this.completionTried.has(note.file.path));
-      pending.forEach((note) => this.completionTried.add(note.file.path));
-      await completeNotes(this.fileManager, pending);
+        .filter((note) => note.book.asin && !this.withoutData.has(note.file.basename));
+      const { incomplete } = await completeNotes(this.fileManager, notes);
+      incomplete.forEach((name) => this.withoutData.add(name));
     }
   }
 
