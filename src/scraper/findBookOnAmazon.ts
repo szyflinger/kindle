@@ -17,12 +17,21 @@ const normalize = (text: string): string =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-/** Picks the Kindle edition that matches the book title (and author, when known) */
+type Store = 'digital-text' | 'stripbooks';
+
+/** Kindle ebooks have ASINs starting with B0; printed books use their ISBN-10 */
+const ASIN: Record<Store, RegExp> = {
+  'digital-text': /^B0[A-Z0-9]{8}$/,
+  stripbooks: /^\d{9}[\dX]$/,
+};
+
+/** Picks the edition that matches the book title (and author, when known) */
 export const pickSearchResult = (
   $: Root,
   title: string,
   author: string | undefined,
-  hostname: string
+  hostname: string,
+  store: Store = 'digital-text'
 ): AmazonBookMatch | undefined => {
   const wanted = normalize(shortenTitle(title));
   const authorKey = normalize((author ?? '').split(/[ ,]+/).filter(Boolean).pop() ?? '');
@@ -34,8 +43,7 @@ export const pickSearchResult = (
     const asin = item.attr('data-asin') ?? '';
     const resultTitle = normalize(item.find('h2').first().text());
 
-    // Kindle ebooks have ASINs starting with B0 (paper books use ISBN-10)
-    if (!/^B0[A-Z0-9]{8}$/.test(asin) || !resultTitle) {
+    if (!ASIN[store].test(asin) || !resultTitle) {
       continue;
     }
 
@@ -51,16 +59,56 @@ export const pickSearchResult = (
   return undefined;
 };
 
+const search = async (
+  query: string,
+  title: string,
+  author: string | undefined,
+  store: Store
+): Promise<AmazonBookMatch | undefined> => {
+  const { hostname } = currentAmazonRegion();
+  const url = `https://${hostname}/s?k=${encodeURIComponent(query)}&i=${store}`;
+
+  const { dom } = await loadRemoteDom(url, 0, { log: false, anonymous: true });
+  return pickSearchResult(dom, title, author, hostname, store);
+};
+
 export const findBookOnAmazon = async (
   title: string,
   author?: string
-): Promise<AmazonBookMatch | undefined> => {
-  const region = currentAmazonRegion();
-  const query = encodeURIComponent(`${shortenTitle(title)} ${author ?? ''}`.trim());
-  const url = `https://${region.hostname}/s?k=${query}&i=digital-text`;
+): Promise<AmazonBookMatch | undefined> =>
+  search(`${shortenTitle(title)} ${author ?? ''}`.trim(), title, author, 'digital-text');
 
-  const { dom } = await loadRemoteDom(url, 0, { log: false, anonymous: true });
-  return pickSearchResult(dom, title, author, region.hostname);
+/**
+ * Finds the edition of a book the user catalogued by hand: by ISBN when there is one (that is
+ * the exact edition), then the Kindle edition by title, then the printed one.
+ */
+export const findAnyEdition = async (
+  title: string,
+  author: string | undefined,
+  isbn: string | undefined,
+  pause: () => Promise<void>
+): Promise<AmazonBookMatch | undefined> => {
+  const byTitle = `${shortenTitle(title)} ${author ?? ''}`.trim();
+  const attempts: [string, Store][] = [
+    ...(isbn
+      ? ([
+          [isbn, 'digital-text'],
+          [isbn, 'stripbooks'],
+        ] as [string, Store][])
+      : []),
+    [byTitle, 'digital-text'],
+    [byTitle, 'stripbooks'],
+  ];
+
+  for (const [query, store] of attempts) {
+    const match = await search(query, title, author, store);
+    if (match) {
+      return match;
+    }
+    await pause();
+  }
+
+  return undefined;
 };
 
 export const amazonLookupEnabled = (): boolean => get(settingsStore).downloadBookMetadata;

@@ -21,9 +21,10 @@ const parseCarouselValue = ($: Root, name: string): string | undefined =>
     .replace(/\s+/g, ' ')
     .trim() || undefined;
 
-/** Kindle edition page count, e.g. "334 páginas" or "334 pages" */
+/** Page count, e.g. "334 páginas" or "334 pages" */
 export const parseEbookPages = ($: Root): string | undefined => {
-  const text = parseCarouselValue($, 'ebook_pages');
+  // fiona_pages is the printed edition
+  const text = parseCarouselValue($, 'ebook_pages') ?? parseCarouselValue($, 'fiona_pages');
   return /\d/.test(text ?? '') ? text : undefined;
 };
 

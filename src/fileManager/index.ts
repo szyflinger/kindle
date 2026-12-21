@@ -27,8 +27,12 @@ export default class FileManager {
     return await this.vault.read(file.file);
   }
 
-  public async writeFile(file: KindleFile, content: string): Promise<void> {
-    await this.vault.modify(file.file, content);
+  public async readNote(file: TFile): Promise<string> {
+    return await this.vault.read(file);
+  }
+
+  public async writeNote(file: TFile, content: string): Promise<void> {
+    await this.vault.modify(file, content);
   }
 
   public getKindleFile(book: Book): KindleFile | undefined {
@@ -248,6 +252,21 @@ export default class FileManager {
       console.error('Error getting Kindle files:', error);
       return [];
     }
+  }
+
+  /**
+   * Notes in the books folder that were not created by this plugin (e.g. from Google Books).
+   * None when the folder is the vault root, where any note could be anything.
+   */
+  public getOtherNotes(): TFile[] {
+    const folder = normalizePath(get(settingsStore).highlightsFolder);
+    if (folder === '' || folder === '/') {
+      return [];
+    }
+
+    return this.vault
+      .getMarkdownFiles()
+      .filter((file) => file.path.startsWith(`${folder}/`) && !this.mapToKindleFile(file));
   }
 
   public async createFile(

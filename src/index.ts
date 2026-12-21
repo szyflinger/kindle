@@ -1,4 +1,4 @@
-import { addIcon, Notice, Plugin } from 'obsidian';
+import { addIcon, Notice, Plugin, TFile } from 'obsidian';
 import { get } from 'svelte/store';
 
 import kindleIcon from '~/assets/kindleIcon.svg';
@@ -8,7 +8,6 @@ import { store as syncModalStore } from '~/components/syncModal/store';
 import { ee } from '~/eventEmitter';
 import FileManager from '~/fileManager';
 import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
-import type { KindleFile } from '~/models';
 import { registerNotifications } from '~/notifications';
 import { SettingsTab } from '~/settings';
 import { initializeStores, settingsStore } from '~/store';
@@ -111,7 +110,10 @@ export default class KindlePlugin extends Plugin {
       id: 'kindle-complete-notes',
       name: 'Fill properties',
       callback: () => {
-        this.fillProperties(this.fileManager.getKindleFiles());
+        this.fillProperties([
+          ...this.fileManager.getKindleFiles().map((note) => note.file),
+          ...this.fileManager.getOtherNotes(),
+        ]);
       },
     });
 
@@ -160,6 +162,16 @@ export default class KindlePlugin extends Plugin {
       this.app.workspace.on('file-menu', (menu, file) => {
         const kindleFile = this.fileManager.mapToKindleFile(file);
         if (kindleFile == null) {
+          if (file instanceof TFile && this.fileManager.getOtherNotes().includes(file)) {
+            menu.addItem((item) => {
+              item
+                .setTitle('Kindle: Fill properties')
+                .setIcon('list-plus')
+                .onClick(() => {
+                  this.fillProperties([file]);
+                });
+            });
+          }
           return;
         }
 
@@ -178,7 +190,7 @@ export default class KindlePlugin extends Plugin {
             .setTitle('Kindle: Fill properties')
             .setIcon('list-plus')
             .onClick(() => {
-              this.fillProperties([kindleFile]);
+              this.fillProperties([kindleFile.file]);
             });
         });
 
@@ -233,13 +245,21 @@ export default class KindlePlugin extends Plugin {
     }).show();
   }
 
-  private fillProperties(notes: KindleFile[]): void {
+  private fillProperties(files: TFile[]): void {
     const progress = new Notice('Kindle: looking for empty properties…', 0);
 
-    completeNotes(this.fileManager, notes, (note) =>
-      progress.setMessage(`Kindle: ${note.file.basename}`)
+    completeNotes(this.fileManager, files, (file) =>
+      progress.setMessage(`Kindle: ${file.basename}`)
     )
-      .then(({ filled, incomplete, failed }) => {
+      .then(({ checked, filled, incomplete, failed }) => {
+        if (checked === 0) {
+          new Notice(
+            'Kindle: no empty property to fill. Add one to the note, such as "pages", and leave it blank.',
+            10000
+          );
+          return;
+        }
+
         const list = (names: string[]) =>
           names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : '');
         const lines = [`Kindle: ${filled} note${filled === 1 ? '' : 's'} filled in`];
@@ -277,7 +297,10 @@ export default class KindlePlugin extends Plugin {
       const notes = this.fileManager
         .getKindleFiles()
         .filter((note) => note.book.asin && !this.withoutData.has(note.file.basename));
-      const { incomplete } = await completeNotes(this.fileManager, notes);
+      const { incomplete } = await completeNotes(
+        this.fileManager,
+        notes.map((note) => note.file)
+      );
       incomplete.forEach((name) => this.withoutData.add(name));
     }
   }

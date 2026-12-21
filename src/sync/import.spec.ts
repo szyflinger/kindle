@@ -15,6 +15,9 @@ import SyncManager from './syncManager';
 type AsyncTimers = { advanceTimersByTimeAsync: (ms: number) => Promise<void> };
 type MemoryFile = TFile & { content: string };
 
+const kindleNotes = (fileManager: FileManager) =>
+  fileManager.getKindleFiles().map((note) => note.file);
+
 const createVault = (initial: Record<string, string> = {}) => {
   const root = new TFolder();
   root.path = '/';
@@ -343,24 +346,90 @@ Guerra é paz ^ref-1
     const { fileManager, read, modify } = createVault({
       '1984.md': note('kindle-asin: B009XE662U\n'),
     });
-    const result = await completeNotes(fileManager, fileManager.getKindleFiles());
-    expect(result).toEqual({ filled: 1, incomplete: [], failed: [] });
+    const result = await completeNotes(fileManager, kindleNotes(fileManager));
+    expect(result).toEqual({ checked: 1, filled: 1, incomplete: [], failed: [] });
     expect(readFrontmatter(read('1984.md')).pages).toBe(512);
 
     modify.mockClear();
-    await completeNotes(fileManager, fileManager.getKindleFiles());
+    await completeNotes(fileManager, kindleNotes(fileManager));
     expect(modify).not.toHaveBeenCalled();
   });
 
   it('reports notes Amazon has no data for, or that could not be reached', async () => {
     const { fileManager } = createVault({ '1984.md': note('kindle-asin: B009XE662U\n') });
     amazon.mockResolvedValueOnce({ status: 200, text: '<html></html>' });
-    expect(
-      (await completeNotes(fileManager, fileManager.getKindleFiles())).incomplete
-    ).toEqual(['1984']);
-    amazon.mockResolvedValueOnce({ status: 503, text: '' });
-    expect((await completeNotes(fileManager, fileManager.getKindleFiles())).failed).toEqual([
+    expect((await completeNotes(fileManager, kindleNotes(fileManager))).incomplete).toEqual([
       '1984',
     ]);
+    amazon.mockResolvedValueOnce({ status: 503, text: '' });
+    expect((await completeNotes(fileManager, kindleNotes(fileManager))).failed).toEqual([
+      '1984',
+    ]);
+  });
+});
+
+describe('a book note this plugin did not create', () => {
+  // the user's own note, imported from Google Books
+  const note = `---
+tags: [livros]
+title: "1984"
+autor: "[[George Orwell]]"
+isbn: 9788580864458
+nota: 4
+up:
+  - "[[livros.base]]"
+pages:
+---
+
+# 1984
+`;
+  const result = (asin: string, title: string) =>
+    `<div data-component-type="s-search-result" data-asin="${asin}"><h2>${title}</h2>George Orwell</div>`;
+
+  const vaultWith = (content: string) => {
+    settingsStore.actions.setHighlightsFolder('Listas/Livros');
+    return createVault({ 'Listas/Livros/1984.md': content, 'Outra/nota.md': note });
+  };
+  const complete = async (vault: ReturnType<typeof createVault>) => {
+    vault.files.forEach((f) => (f.basename = f.path.split('/').pop().replace('.md', '')));
+    return completeNotes(vault.fileManager, vault.fileManager.getOtherNotes());
+  };
+  afterEach(() => settingsStore.actions.setHighlightsFolder('/'));
+
+  it('gets pages by ISBN, and nothing else in the note or vault changes', async () => {
+    amazon.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve({
+        status: 200,
+        text: url.includes('/s?k=9788580864458')
+          ? result('B009XE662U', '1984')
+          : url.endsWith('/dp/B009XE662U')
+          ? PRODUCT
+          : '',
+      })
+    );
+    const vault = vaultWith(note);
+    expect(await complete(vault)).toMatchObject({ checked: 1, filled: 1, incomplete: [] });
+    expect(vault.read('Listas/Livros/1984.md')).toBe(note.replace('pages:', 'pages: 512'));
+    expect(vault.read('Outra/nota.md')).toBe(note);
+  });
+
+  it('falls back to the printed edition', async () => {
+    jest.useFakeTimers({ doNotFake: ['Date'] } as never);
+    amazon.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve({
+        status: 200,
+        text: url.includes('i=stripbooks')
+          ? result('8535914846', '1984')
+          : url.includes('/dp/8535914846')
+          ? '<div id="rpi-attribute-book_details-fiona_pages"><i class="rpi-attribute-value">416 páginas</i></div>'
+          : '',
+      })
+    );
+    const vault = vaultWith(note.replace('isbn: 9788580864458', 'isbn:'));
+    const done = complete(vault);
+    await (jest as unknown as AsyncTimers).advanceTimersByTimeAsync(5000);
+    await done;
+    jest.useRealTimers();
+    expect(readFrontmatter(vault.read('Listas/Livros/1984.md'))).toMatchObject({ pages: 416 });
   });
 });

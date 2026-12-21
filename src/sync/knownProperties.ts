@@ -15,7 +15,7 @@ const SOURCES: Record<string, Source> = {
   páginas: pages,
   publisher,
   editora: publisher,
-  isbn: (_book, metadata) => metadata?.isbn,
+  isbn: (_book, metadata) => metadata?.isbn?.replace(/-/g, ''),
   asin: (book) => book.asin,
   url: (book) => book.url,
   cover,
@@ -23,6 +23,10 @@ const SOURCES: Record<string, Source> = {
 };
 
 const FROM_PRODUCT_PAGE = ['pages', 'paginas', 'páginas', 'publisher', 'editora', 'isbn'];
+
+/** Worth a trip to Amazon on its own. Many books have no ISBN there, so it only comes along */
+export const isWantedProperty = (key: string): boolean =>
+  isKnownProperty(key) && normalize(key) !== 'isbn';
 
 const normalize = (key: string): string => key.normalize('NFC').trim().toLowerCase();
 
