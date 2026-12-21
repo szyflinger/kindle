@@ -8,6 +8,7 @@ import { store as syncModalStore } from '~/components/syncModal/store';
 import { ee } from '~/eventEmitter';
 import FileManager from '~/fileManager';
 import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
+import type { KindleFile } from '~/models';
 import { registerNotifications } from '~/notifications';
 import { SettingsTab } from '~/settings';
 import { initializeStores, settingsStore } from '~/store';
@@ -18,6 +19,7 @@ import {
   SyncClippings,
   SyncManager,
 } from '~/sync';
+import { completeNotes } from '~/sync/completeNotes';
 import { ClippingsPickerModal } from '~/sync/syncClippings/pickerModal';
 
 addIcon('kindle', kindleIcon);
@@ -36,6 +38,8 @@ export default class KindlePlugin extends Plugin {
   private syncClipboard!: SyncClipboard;
   private ribbonIconEl!: HTMLElement;
   private statusBarEl!: HTMLElement;
+  /** Notes already checked in this session, so books Amazon has no data for are not retried */
+  private completionTried = new Set<string>();
   private storeUnsubscribe: (() => void) | undefined;
 
   public async onload(): Promise<void> {
@@ -104,6 +108,14 @@ export default class KindlePlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'kindle-complete-notes',
+      name: 'Fill properties',
+      callback: () => {
+        this.fillProperties(this.fileManager.getKindleFiles());
+      },
+    });
+
+    this.addCommand({
       id: 'kindle-remove-duplicates',
       name: 'Delete duplicates',
       callback: () => {
@@ -163,6 +175,15 @@ export default class KindlePlugin extends Plugin {
 
         menu.addItem((item) => {
           item
+            .setTitle('Kindle: Fill properties')
+            .setIcon('list-plus')
+            .onClick(() => {
+              this.fillProperties([kindleFile]);
+            });
+        });
+
+        menu.addItem((item) => {
+          item
             .setTitle('Kindle: Ignore this book')
             .setIcon('eye-off')
             .onClick(() => {
@@ -212,6 +233,31 @@ export default class KindlePlugin extends Plugin {
     }).show();
   }
 
+  private fillProperties(notes: KindleFile[]): void {
+    const progress = new Notice('Kindle: looking for empty properties…', 0);
+
+    completeNotes(this.fileManager, notes, (note) =>
+      progress.setMessage(`Kindle: ${note.file.basename}`)
+    )
+      .then(({ filled, incomplete, failed }) => {
+        const list = (names: string[]) =>
+          names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : '');
+        const lines = [`Kindle: ${filled} note${filled === 1 ? '' : 's'} filled in`];
+        if (incomplete.length > 0) {
+          lines.push(`Amazon has no data for: ${list(incomplete)}`);
+        }
+        if (failed.length > 0) {
+          lines.push(`Could not reach Amazon for: ${list(failed)}`);
+        }
+        new Notice(lines.join('\n'), 10000);
+      })
+      .catch((error) => {
+        console.error('Kindle: could not fill properties', error);
+        new Notice(`Kindle: ${String(error)}`, 8000);
+      })
+      .finally(() => progress.hide());
+  }
+
   private importFile(): void {
     this.syncClippings.startSync().catch((error) => {
       console.error('Kindle: could not read the file', error);
@@ -224,6 +270,16 @@ export default class KindlePlugin extends Plugin {
 
   private async startAmazonSync(): Promise<void> {
     await this.syncAmazon.startSync();
+
+    // Books without new highlights are skipped by the sync, so complete their notes here
+    const { amazonCookie, downloadBookMetadata } = get(settingsStore);
+    if (amazonCookie && downloadBookMetadata) {
+      const pending = this.fileManager
+        .getKindleFiles()
+        .filter((note) => note.book.asin && !this.completionTried.has(note.file.path));
+      pending.forEach((note) => this.completionTried.add(note.file.path));
+      await completeNotes(this.fileManager, pending);
+    }
   }
 
   private async migrateProperties(): Promise<void> {

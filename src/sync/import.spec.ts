@@ -7,6 +7,7 @@ import { readFrontmatter } from '~/utils';
 
 import { parseBooks } from './syncClippings/parseBooks';
 import { FILE_SEPARATOR } from './syncClippings/parseNotebookHtml';
+import { completeNotes } from './completeNotes';
 import { runLocalImport } from './localImport';
 import SyncManager from './syncManager';
 
@@ -41,10 +42,11 @@ const createVault = (initial: Record<string, string> = {}) => {
   const cache = {
     getFileCache: (file: MemoryFile) => ({ frontmatter: readFrontmatter(file.content) }),
   };
-  const sync = new SyncManager(new FileManager(vault as never, cache as never));
+  const fileManager = new FileManager(vault as never, cache as never);
+  const sync = new SyncManager(fileManager);
   const read = (path: string) => files.find((f) => f.path === path)?.content;
 
-  return { files, modify, sync, read };
+  return { files, modify, sync, read, fileManager };
 };
 
 const clip = (title: string, meta: string, text: string) =>
@@ -305,5 +307,60 @@ describe('updating a note', () => {
       livro: 'Guerra: arte',
       autor: '[[A "B" C]]',
     });
+  });
+});
+
+describe('a property the user added to the note but not to the template', () => {
+  const note = (asin: string) => `---
+up: "[[livros.base]]"
+livro: "1984"
+pages:
+editora:
+nota:
+kindle-bookId: '204'
+kindle-title: '1984'
+kindle-author: George Orwell
+${asin}---
+# Destaques
+Guerra é paz ^ref-1
+`;
+  const custom = '---\nlivro: {{title}}\nup: [[livros.base]]\n---\n{{highlights}}';
+
+  it('is filled when the book is synced, even without new highlights', async () => {
+    settingsStore.actions.setFileTemplate(custom);
+    const { sync, read } = createVault({ '1984.md': note('kindle-asin: B009XE662U\n') });
+    const book = { id: '204', title: '1984', author: 'George Orwell', asin: 'B009XE662U' };
+    expect(await sync.syncBook(book, [h('1', 'Guerra é paz')])).toBe(0);
+    expect(readFrontmatter(read('1984.md'))).toMatchObject({
+      livro: '1984',
+      pages: 512,
+      editora: 'Darkside Books',
+      nota: null,
+    });
+  });
+
+  it('is filled by the command, with no sync', async () => {
+    const { fileManager, read, modify } = createVault({
+      '1984.md': note('kindle-asin: B009XE662U\n'),
+    });
+    const result = await completeNotes(fileManager, fileManager.getKindleFiles());
+    expect(result).toEqual({ filled: 1, incomplete: [], failed: [] });
+    expect(readFrontmatter(read('1984.md')).pages).toBe(512);
+
+    modify.mockClear();
+    await completeNotes(fileManager, fileManager.getKindleFiles());
+    expect(modify).not.toHaveBeenCalled();
+  });
+
+  it('reports notes Amazon has no data for, or that could not be reached', async () => {
+    const { fileManager } = createVault({ '1984.md': note('kindle-asin: B009XE662U\n') });
+    amazon.mockResolvedValueOnce({ status: 200, text: '<html></html>' });
+    expect(
+      (await completeNotes(fileManager, fileManager.getKindleFiles())).incomplete
+    ).toEqual(['1984']);
+    amazon.mockResolvedValueOnce({ status: 503, text: '' });
+    expect((await completeNotes(fileManager, fileManager.getKindleFiles())).failed).toEqual([
+      '1984',
+    ]);
   });
 });

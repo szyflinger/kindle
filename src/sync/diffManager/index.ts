@@ -116,7 +116,7 @@ export class DiffManager {
     remoteBook: Book,
     remoteHighlights: Highlight[],
     diffs: DiffResult[],
-    renderedNote?: string
+    valueSources: string[] = []
   ): Promise<boolean> {
     const { highlightRenderer } = getRenderers();
 
@@ -132,8 +132,8 @@ export class DiffManager {
       .append(entries.filter((e) => e.line === undefined).map((e) => e.content))
       .toString();
 
-    if (renderedNote) {
-      content = fillEmptyProperties(content, renderedNote);
+    for (const source of valueSources) {
+      content = fillEmptyProperties(content, source);
     }
 
     const properties = readFrontmatter(content);

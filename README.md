@@ -17,6 +17,7 @@ Livros importados de arquivo são procurados na Amazon pelo título e autor para
 
 - Só entram destaques novos, logo depois dos que já existem.
 - Propriedades vazias são preenchidas; as que já têm valor e o que você escreveu não mudam.
+- *Fill properties* preenche `pages`, `editora`, `isbn`, `asin`, `url` e `cover` vazios em todas as notas, sem sincronizar.
 
 ## Instalação (manual)
 

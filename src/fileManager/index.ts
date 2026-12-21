@@ -27,6 +27,10 @@ export default class FileManager {
     return await this.vault.read(file.file);
   }
 
+  public async writeFile(file: KindleFile, content: string): Promise<void> {
+    await this.vault.modify(file.file, content);
+  }
+
   public getKindleFile(book: Book): KindleFile | undefined {
     const allSyncedFiles = this.getKindleFiles();
 

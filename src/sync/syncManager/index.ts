@@ -9,6 +9,7 @@ import { emptyProperties, filledProperties } from '~/utils';
 
 import type { DiffResult } from '../diffManager';
 import { DiffManager } from '../diffManager';
+import { needsProductPage, renderKnownProperties } from '../knownProperties';
 
 import { diffBooks } from './diffBooks';
 
@@ -73,13 +74,13 @@ export default class SyncManager {
     const diffManager = await DiffManager.create(this.fileManager, file);
 
     const diffs = diffManager.diff(remoteHighlights);
-    const renderedNote = await this.renderForEmptyProperties(
+    const valueSources = await this.renderForEmptyProperties(
       diffManager.content,
       remoteBook,
       remoteHighlights
     );
 
-    await diffManager.applyDiffs(remoteBook, remoteHighlights, diffs, renderedNote);
+    await diffManager.applyDiffs(remoteBook, remoteHighlights, diffs, valueSources);
 
     return diffs;
   }
@@ -92,10 +93,10 @@ export default class SyncManager {
     note: string,
     book: Book,
     highlights: Highlight[]
-  ): Promise<string | undefined> {
+  ): Promise<string[]> {
     const empty = emptyProperties(note);
     if (empty.length === 0) {
-      return undefined;
+      return [];
     }
 
     const render = (metadata?: BookMetadata): string =>
@@ -106,9 +107,16 @@ export default class SyncManager {
     const probe = filledProperties(
       render({ pages: '1', isbn: '1', publicationDate: '1', publisher: '1', authorUrl: '1' })
     );
-    const needsMetadata = empty.some((k) => probe.includes(k) && !filledAlready.includes(k));
+    const needsMetadata = empty.some(
+      (k) => needsProductPage(k) || (probe.includes(k) && !filledAlready.includes(k))
+    );
+    const metadata = needsMetadata ? await this.syncMetadata(book) : undefined;
 
-    return needsMetadata ? render(await this.syncMetadata(book)) : withoutMetadata;
+    return [
+      needsMetadata ? render(metadata) : withoutMetadata,
+      // properties the user added to the note but not to the template
+      renderKnownProperties(empty, book, metadata),
+    ];
   }
 
   private async createBook(book: Book, highlights: Highlight[]): Promise<void> {
