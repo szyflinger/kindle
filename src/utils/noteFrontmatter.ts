@@ -129,3 +129,16 @@ export const fillEmptyProperties = (note: string, rendered: string): string => {
     target.rest
   }`;
 };
+
+/** Removes a property, but only when it has no value. The rest of the note stays as written. */
+export const removeEmptyProperty = (note: string, property: string): string => {
+  const target = splitNote(note);
+  if (!target || !emptyProperties(note).includes(property)) {
+    return note;
+  }
+
+  const lines = target.lines.filter((line) => KEY_LINE.exec(line)?.[1] !== property);
+  return `---${target.eol}${lines.join(target.eol)}${target.eol}---${target.eol}${
+    target.rest
+  }`;
+};

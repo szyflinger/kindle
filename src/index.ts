@@ -8,6 +8,7 @@ import { store as syncModalStore } from '~/components/syncModal/store';
 import { ee } from '~/eventEmitter';
 import FileManager from '~/fileManager';
 import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
+import { removeEmptyPages } from '~/fileManager/removeEmptyPages';
 import { registerNotifications } from '~/notifications';
 import { SettingsTab } from '~/settings';
 import { initializeStores, settingsStore } from '~/store';
@@ -110,10 +111,18 @@ export default class KindlePlugin extends Plugin {
       id: 'kindle-complete-notes',
       name: 'Fill properties',
       callback: () => {
-        this.fillProperties([
-          ...this.fileManager.getKindleFiles().map((note) => note.file),
-          ...this.fileManager.getOtherNotes(),
-        ]);
+        this.fillProperties(this.bookNotes());
+      },
+    });
+
+    this.addCommand({
+      id: 'kindle-remove-empty-pages',
+      name: 'Remove empty pages',
+      callback: () => {
+        removeEmptyPages(this.app, this.fileManager, this.bookNotes()).catch((error) => {
+          console.error('Kindle: could not remove empty pages', error);
+          new Notice(`Kindle: ${String(error)}`, 8000);
+        });
       },
     });
 
@@ -243,6 +252,13 @@ export default class KindlePlugin extends Plugin {
       onMyClippingsSync: () => this.importFile(),
       onClipboardSync: () => this.syncClipboard.startSync(),
     }).show();
+  }
+
+  private bookNotes(): TFile[] {
+    return [
+      ...this.fileManager.getKindleFiles().map((note) => note.file),
+      ...this.fileManager.getOtherNotes(),
+    ];
   }
 
   private fillProperties(files: TFile[]): void {

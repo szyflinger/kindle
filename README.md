@@ -18,6 +18,7 @@ Livros importados de arquivo são procurados na Amazon pelo título e autor para
 - Só entram destaques novos, logo depois dos que já existem.
 - Propriedades vazias são preenchidas; as que já têm valor e o que você escreveu não mudam.
 - *Fill properties* preenche `pages`, `editora`, `isbn`, `asin`, `url` e `cover` vazios em todas as notas da pasta de livros, inclusive as que não foram criadas pelo plugin, sem sincronizar.
+- *Remove empty pages* apaga a propriedade `pages` das notas em que ela ficou vazia, depois de mostrar a lista.
 
 ## Instalação (manual)
 
