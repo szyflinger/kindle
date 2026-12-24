@@ -5,12 +5,13 @@ import { get } from 'svelte/store';
 import type { Book, BookMetadata, KindleFile, KindleFrontmatter } from '~/models';
 import { sanitizeForObsidian } from '~/rendering/renderer/fileNameRenderer';
 import { settingsStore } from '~/store';
-import { mergeFrontmatter } from '~/utils';
+import { linkText, mergeFrontmatter, readFrontmatter } from '~/utils';
 
 import {
   isSameBook,
   kindleFrontmatterFromData,
   normalizeShortTitle,
+  sameAuthor,
   sameBookId,
   stripTimestampSuffix,
 } from './bookMatching';
@@ -91,6 +92,45 @@ export default class FileManager {
       } catch (error) {
         console.warn(`Kindle: could not read ${path}`, error);
       }
+    }
+
+    return undefined;
+  }
+
+  /**
+   * Looks for a note about this book that the user made some other way (by hand, from Google
+   * Books…), so its highlights go there instead of into a second note.
+   */
+  public async findOwnNote(book: Book): Promise<KindleFile | undefined> {
+    const wanted = normalizeShortTitle(book.title);
+    const isWanted = (title: unknown): boolean =>
+      wanted !== '' &&
+      typeof title !== 'object' &&
+      normalizeShortTitle(title as string) === wanted;
+
+    for (const file of this.getOtherNotes()) {
+      const cached = this.metadataCache.getFileCache(file)?.frontmatter;
+      if (!isWanted(file.basename) && !isWanted(cached?.title) && !isWanted(cached?.livro)) {
+        continue;
+      }
+
+      const data = readFrontmatter(await this.vault.read(file));
+      const author = linkText(data.autor) ?? linkText(data.author);
+      if (kindleFrontmatterFromData(data) || !sameAuthor(author, book.author)) {
+        continue;
+      }
+
+      return {
+        file,
+        frontmatter: {
+          bookId: book.id,
+          title: book.title,
+          author: book.author,
+          asin: linkText(data.asin),
+          bookImageUrl: book.imageUrl,
+        } as KindleFrontmatter,
+        book,
+      };
     }
 
     return undefined;

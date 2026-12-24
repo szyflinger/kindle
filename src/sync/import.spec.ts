@@ -433,3 +433,105 @@ pages:
     expect(readFrontmatter(vault.read('Listas/Livros/1984.md'))).toMatchObject({ pages: 416 });
   });
 });
+
+describe('highlights of a book the user already has a note for', () => {
+  // the real note and Kindle export that ended up as two notes
+  const NOTE = `---
+up:
+  - "[[Livros.base]]"
+title: "The Beginning of Infinity: Explanations That Transform the World"
+autor: "[[David Deutsch]]"
+nota:
+pages: 487
+page:
+status: ler
+---
+
+![[Livros.base#Capa]]
+
+# Comentários
+
+# Destaques
+
+# Log
+
+Recomendou ouvir o audiobook
+
+21/11/2026
+***
+`;
+  const PATH = 'Listas/Livros/The Beginning of Infinity.md';
+  const exported = (items: [string, number][]) =>
+    `<div class="bookTitle">The Beginning of Infinity</div><div class="authors">David Deutsch</div>${items
+      .map(
+        ([text, at]) =>
+          `<div class="noteHeading">Destaque(<span class="annotation_yellow">Amarelo</span>) - 1. Page 9 of Explanations > Posição ${at}</div><div class="noteText">${text}</div>`
+      )
+      .join('')}`;
+  const vaultWith = (path: string, content: string) => {
+    settingsStore.actions.setHighlightsFolder('Listas/Livros');
+    const vault = createVault({ [path]: content });
+    vault.files[0].basename = path.split('/').pop().replace('.md', '');
+    return vault;
+  };
+  beforeEach(() => settingsStore.actions.setDownloadBookMetadata(false));
+  afterEach(() => {
+    settingsStore.actions.setHighlightsFolder('/');
+    settingsStore.actions.setDownloadBookMetadata(true);
+  });
+
+  it('go under "# Destaques" of that note, and later ones follow', async () => {
+    const vault = vaultWith(PATH, NOTE);
+    await run(vault.sync, exported([['No man ever steps in the same river twice', 176]]));
+
+    expect(vault.files).toHaveLength(1);
+    const first = vault.read(PATH);
+    expect(first).toMatch(
+      /# Destaques\n\nNo man ever steps in the same river twice \^ref-\d+\n\n\[posição 176\]\(\)\n\*\*\*\n\n# Log\n\nRecomendou/
+    );
+    expect(readFrontmatter(first)).toMatchObject({
+      up: ['[[Livros.base]]'],
+      title: 'The Beginning of Infinity: Explanations That Transform the World',
+      pages: 487,
+      status: 'ler',
+      'kindle-title': 'The Beginning of Infinity',
+    });
+
+    await run(
+      vault.sync,
+      exported([
+        ['No man ever steps in the same river twice', 176],
+        ['Problems are soluble, problems are inevitable', 300],
+      ])
+    );
+    const second = vault.read(PATH);
+    expect(vault.files).toHaveLength(1);
+    expect(second.match(/same river/g)).toHaveLength(1);
+    expect(second.indexOf('Problems are')).toBeGreaterThan(second.indexOf('same river'));
+    expect(second.indexOf('Problems are')).toBeLessThan(second.indexOf('# Log'));
+  });
+
+  it('are not repeated when the user had typed them', async () => {
+    const typed = NOTE.replace(
+      '# Destaques\n',
+      '# Destaques\n\n- No man ever steps in the same river twice.\n'
+    );
+    const vault = vaultWith(PATH, typed);
+    await run(
+      vault.sync,
+      exported([
+        ['No man ever steps in the same river twice', 176],
+        ['Something new', 200],
+      ])
+    );
+    expect(vault.read(PATH).match(/same river/g)).toHaveLength(1);
+    expect(vault.read(PATH)).toContain('twice.\n\nSomething new ^ref-');
+  });
+
+  it('get their own note when the author is someone else', async () => {
+    const vault = vaultWith(PATH, NOTE.replace('David Deutsch', 'Outra Pessoa'));
+    await run(vault.sync, exported([['texto', 1]]));
+    expect(vault.files).toHaveLength(2);
+    expect(vault.read(PATH)).not.toContain('texto');
+  });
+});

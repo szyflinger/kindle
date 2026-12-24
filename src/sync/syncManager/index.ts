@@ -46,7 +46,8 @@ export default class SyncManager {
   public async findNote(book: Book): Promise<KindleFile | undefined> {
     return (
       this.fileManager.getKindleFile(book) ??
-      (await this.fileManager.findKindleFileOnDisk(book))
+      (await this.fileManager.findKindleFileOnDisk(book)) ??
+      (await this.fileManager.findOwnNote(book))
     );
   }
 

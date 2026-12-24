@@ -6,7 +6,7 @@ import type { Book } from '~/models';
 import { scrapeBookMetadata } from '~/scraper';
 import { findAnyEdition } from '~/scraper/findBookOnAmazon';
 import { parseImageUrl } from '~/scraper/scrapeBooks';
-import { emptyProperties, fillEmptyProperties, readFrontmatter } from '~/utils';
+import { emptyProperties, fillEmptyProperties, linkText, readFrontmatter } from '~/utils';
 
 import {
   isKnownProperty,
@@ -31,31 +31,22 @@ const MAX_FAILURES = 3;
 
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
 
-const asText = (value: unknown): string | undefined => {
-  const first: unknown = Array.isArray(value) ? value.flat(3)[0] : value;
-  return typeof first === 'string' || typeof first === 'number'
-    ? String(first)
-        .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
-        .trim() || undefined
-    : undefined;
-};
-
 /**
  * What the note says about its book. Notes made by hand or by other plugins have no `kindle-*`
  * properties; their file name is the most reliable title.
  */
 const bookFromNote = (file: TFile, content: string): Book & { isbn?: string } => {
   const data = readFrontmatter(content);
-  const asin = asText(data['kindle-asin']) ?? asText(data.asin);
+  const asin = linkText(data['kindle-asin']) ?? linkText(data.asin);
 
   return {
     id: '',
-    title: asText(data['kindle-title']) ?? file.basename,
-    author: asText(data.autor) ?? asText(data.author) ?? asText(data['kindle-author']),
+    title: linkText(data['kindle-title']) ?? file.basename,
+    author: linkText(data.autor) ?? linkText(data.author) ?? linkText(data['kindle-author']),
     asin,
     url: asin ? `https://${currentAmazonRegion().hostname}/dp/${asin}` : undefined,
-    imageUrl: asText(data['kindle-bookImageUrl']),
-    isbn: asText(data.isbn)?.replace(/[^\dXx]/g, '') || undefined,
+    imageUrl: linkText(data['kindle-bookImageUrl']),
+    isbn: linkText(data.isbn)?.replace(/[^\dXx]/g, '') || undefined,
   };
 };
 

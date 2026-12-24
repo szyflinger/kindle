@@ -13,6 +13,10 @@ Fork de [hadynz/obsidian-kindle-plugin](https://github.com/hadynz/obsidian-kindl
 
 Livros importados de arquivo são procurados na Amazon pelo título e autor para obter ASIN, capa, link, páginas, editora e ISBN.
 
+## Livro que já tem nota
+
+Se a pasta de livros já tem uma nota do mesmo título e autor, criada de qualquer forma, os destaques entram nela, em *# Destaques*.
+
 ## Ao importar de novo
 
 - Só entram destaques novos, logo depois dos que já existem.

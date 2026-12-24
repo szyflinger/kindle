@@ -142,3 +142,13 @@ export const removeEmptyProperty = (note: string, property: string): string => {
     target.rest
   }`;
 };
+
+/** Plain text of a property: the first item of a list, without `[[ ]]` or a link alias */
+export const linkText = (value: unknown): string | undefined => {
+  const first: unknown = Array.isArray(value) ? value.flat(3)[0] : value;
+  return typeof first === 'string' || typeof first === 'number'
+    ? String(first)
+        .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+        .trim() || undefined
+    : undefined;
+};

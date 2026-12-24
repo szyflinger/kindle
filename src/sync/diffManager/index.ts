@@ -1,7 +1,10 @@
+import { get } from 'svelte/store';
+
 import type FileManager from '~/fileManager';
 import type { Book, Highlight, KindleFile } from '~/models';
 import { getRenderers } from '~/rendering';
 import { HighlightIdBlockRefPrefix } from '~/rendering/renderer';
+import { settingsStore } from '~/store';
 import {
   fillEmptyProperties,
   lastHighlightedPosition,
@@ -11,7 +14,10 @@ import {
   StringBuffer,
 } from '~/utils';
 
-import { diffLists } from './helpers';
+import { diffLists, simplify } from './helpers';
+
+/** Shorter texts could match an unrelated line of the note */
+const MIN_TYPED_LENGTH = 25;
 
 export type RenderedHighlight = {
   line: number;
@@ -57,7 +63,14 @@ export class DiffManager {
   }
 
   public diff(remoteHighlights: Highlight[]): DiffResult[] {
-    return diffLists(remoteHighlights, this.rendered);
+    // Highlights the user typed or pasted in the note themselves have no block reference
+    const lines = new Set(this.fileBuffer.toString().split('\n').map(simplify));
+    const isTyped = (text: string): boolean =>
+      text.length >= MIN_TYPED_LENGTH && lines.has(simplify(text));
+
+    return diffLists(remoteHighlights, this.rendered).filter(
+      ({ remoteHighlight }) => !isTyped(remoteHighlight.text)
+    );
   }
 
   /**
@@ -111,6 +124,44 @@ export class DiffManager {
     return previous && this.blockRange(diff.previousHighlight, previous)[1] + 1;
   }
 
+  /**
+   * Adds the first highlights of a note: at the end of its highlights section, if there is one,
+   * or else at the end of the note.
+   */
+  private addFirstHighlights(contents: string[]): string {
+    const lines = this.fileBuffer.toString().split('\n');
+    const templateHeading = /^(#{1,6} .+)$(?![\s\S]*^#{1,6} )/m.exec(
+      (get(settingsStore).fileTemplate ?? '').split(/{{\s*highlights\s*}}/)[0]
+    )?.[1];
+
+    const start = lines.findIndex(
+      (line) =>
+        /^#{1,6}\s+(destaques|highlights)\s*$/i.test(line) ||
+        (templateHeading !== undefined && line.trim() === templateHeading.trim())
+    );
+    if (start === -1) {
+      return this.fileBuffer.append(contents).toString();
+    }
+
+    const level = /^#+/.exec(lines[start])[0].length;
+    const next = lines.findIndex(
+      (line, i) => i > start && (/^(#{1,6})\s/.exec(line)?.[1].length ?? 7) <= level
+    );
+    let end = next === -1 ? lines.length : next;
+    while (end > start + 1 && lines[end - 1].trim() === '') {
+      end -= 1;
+    }
+
+    const after = lines.slice(end);
+    return [
+      ...lines.slice(0, end),
+      '',
+      ...contents,
+      ...(after.length === 0 || after[0].trim() === '' ? [] : ['']),
+      ...after,
+    ].join('\n');
+  }
+
   /** Writes new highlights and fills in empty properties. Returns whether the note changed. */
   public async applyDiffs(
     remoteBook: Book,
@@ -125,12 +176,10 @@ export class DiffManager {
       content: highlightRenderer.render(diff.remoteHighlight, this.kindleFile.book),
     }));
 
-    let content = this.fileBuffer
-      .insertLinesAt(
-        entries.filter((e) => e.line !== undefined).sort((a, b) => a.line - b.line)
-      )
-      .append(entries.filter((e) => e.line === undefined).map((e) => e.content))
-      .toString();
+    let content =
+      this.rendered.length > 0 || entries.length === 0
+        ? this.fileBuffer.insertLinesAt(entries.sort((a, b) => a.line - b.line)).toString()
+        : this.addFirstHighlights(entries.map((e) => e.content));
 
     for (const source of valueSources) {
       content = fillEmptyProperties(content, source);

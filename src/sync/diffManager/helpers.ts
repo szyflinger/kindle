@@ -5,7 +5,7 @@ import type { DiffResult, RenderedHighlight } from './';
 /** Too short to say two highlights are the same just because the words are */
 const MIN_TEXT_MATCH = 12;
 
-const simplify = (text: string): string =>
+export const simplify = (text: string): string =>
   (text ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

@@ -49,10 +49,12 @@ const parseOne = (html: string): BookHighlight | undefined => {
       return;
     }
 
+    // "Destaque(Amarelo) - 1. Chapter name > Posição 176": the chapter could mention a page too
+    const position = headingText.slice(headingText.lastIndexOf('>') + 1);
     const location = /(?:posi[çc][ãa]o|location|loc\.?)\s+([\d.,]+)/i
-      .exec(headingText)?.[1]
+      .exec(position)?.[1]
       .replace(/[.,]/g, '');
-    const page = /(?:p[áa]gina|page)\s+([\w.-]+)/i.exec(headingText)?.[1];
+    const page = /(?:p[áa]gina|page)\s+([\w.-]+)/i.exec(position)?.[1];
     const colorName = clean(heading.find('span[class^="annotation_"]').first().text());
     const color = COLORS[colorName.toLowerCase()];
 
