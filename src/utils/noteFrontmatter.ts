@@ -109,9 +109,14 @@ export const filledProperties = (note: string): string[] => [
 
 /**
  * Copies values from a freshly rendered note into properties of an existing note that are still
- * empty. Anything already filled in, and properties the user deleted, are left alone.
+ * empty. Anything already filled in, and properties the user deleted, are left alone. `only`
+ * restricts which properties can be filled.
  */
-export const fillEmptyProperties = (note: string, rendered: string): string => {
+export const fillEmptyProperties = (
+  note: string,
+  rendered: string,
+  only?: string[]
+): string => {
   const target = splitNote(note);
   const source = splitNote(rendered);
   if (!target || !source) {
@@ -122,7 +127,9 @@ export const fillEmptyProperties = (note: string, rendered: string): string => {
   const empty = new Set(emptyProperties(note));
   const lines = target.lines.map((line) => {
     const key = KEY_LINE.exec(line)?.[1];
-    return key && empty.has(key) && values.has(key) ? values.get(key) : line;
+    return key && empty.has(key) && values.has(key) && (!only || only.includes(key))
+      ? values.get(key)
+      : line;
   });
 
   return `---${target.eol}${lines.join(target.eol)}${target.eol}---${target.eol}${
@@ -151,4 +158,31 @@ export const linkText = (value: unknown): string | undefined => {
         .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
         .trim() || undefined
     : undefined;
+};
+
+/** Properties of a template whose value comes from the book (`{{ }}` or `{% %}`), not fixed text */
+export const bookProperties = (template: string): string[] =>
+  (splitNote(template)?.lines ?? [])
+    .filter((line) => /{{|{%/.test(line))
+    .map((line) => KEY_LINE.exec(line)?.[1])
+    .filter((key): key is string => key !== undefined);
+
+/** Empties a single-line property, but only when it has exactly this text */
+export const clearPropertyValue = (note: string, property: string, value: string): string => {
+  const target = splitNote(note);
+  if (!target) {
+    return note;
+  }
+
+  const lines = target.lines.map((line, i) => {
+    const match = KEY_LINE.exec(line);
+    return match?.[1] === property &&
+      (match[2] ?? '').trim().replace(/^(['"])(.*)\1$/, '$2') === value &&
+      !isContinuation(target.lines[i + 1])
+      ? `${property}:`
+      : line;
+  });
+  return `---${target.eol}${lines.join(target.eol)}${target.eol}---${target.eol}${
+    target.rest
+  }`;
 };

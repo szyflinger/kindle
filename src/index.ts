@@ -7,6 +7,7 @@ import SyncModal from '~/components/syncModal';
 import { store as syncModalStore } from '~/components/syncModal/store';
 import { ee } from '~/eventEmitter';
 import FileManager from '~/fileManager';
+import { ClearStatusModal, findFilledStatus } from '~/fileManager/clearStatus';
 import { removeDuplicateNotes } from '~/fileManager/removeDuplicates';
 import { removeEmptyPages } from '~/fileManager/removeEmptyPages';
 import { registerNotifications } from '~/notifications';
@@ -123,6 +124,25 @@ export default class KindlePlugin extends Plugin {
           console.error('Kindle: could not remove empty pages', error);
           new Notice(`Kindle: ${String(error)}`, 8000);
         });
+      },
+    });
+
+    this.addCommand({
+      id: 'kindle-clear-status',
+      name: 'Limpar status lendo',
+      callback: () => {
+        findFilledStatus(this.fileManager, this.bookNotes())
+          .then((files) => {
+            if (files.length === 0) {
+              new Notice('Kindle: nenhuma nota com status "lendo" para limpar');
+            } else {
+              new ClearStatusModal(this.app, this.fileManager, files).open();
+            }
+          })
+          .catch((error) => {
+            console.error('Kindle: could not look for status', error);
+            new Notice(`Kindle: ${String(error)}`, 8000);
+          });
       },
     });
 

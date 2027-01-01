@@ -2,16 +2,24 @@ import { get } from 'svelte/store';
 
 import type FileManager from '~/fileManager';
 import type { Book, BookMetadata, Highlight, KindleFile } from '~/models';
-import { getRenderers } from '~/rendering';
+import { DefaultFileTemplate, getRenderers } from '~/rendering';
 import { scrapeBookMetadata } from '~/scraper';
 import { settingsStore } from '~/store';
-import { emptyProperties, filledProperties } from '~/utils';
+import {
+  bookProperties,
+  emptyProperties,
+  filledProperties,
+  fillEmptyProperties,
+} from '~/utils';
 
 import type { DiffResult } from '../diffManager';
 import { DiffManager } from '../diffManager';
-import { needsProductPage, renderKnownProperties } from '../knownProperties';
+import { isKnownProperty, needsProductPage, renderKnownProperties } from '../knownProperties';
 
 import { diffBooks } from './diffBooks';
+
+const emptyFrontmatter = (keys: string[]): string =>
+  `---\n${keys.map((key) => `${key}:`).join('\n')}\n---\n`;
 
 export default class SyncManager {
   constructor(private fileManager: FileManager) {
@@ -95,7 +103,13 @@ export default class SyncManager {
     book: Book,
     highlights: Highlight[]
   ): Promise<string[]> {
-    const empty = emptyProperties(note);
+    const { fileTemplate } = get(settingsStore);
+    // Fixed text in the template, such as "status: lendo", is a starting value for new notes.
+    // In a note that already exists, empty is the user's choice.
+    const fromBook = bookProperties(fileTemplate || DefaultFileTemplate);
+    const empty = emptyProperties(note).filter(
+      (key) => fromBook.includes(key) || isKnownProperty(key)
+    );
     if (empty.length === 0) {
       return [];
     }
@@ -114,7 +128,11 @@ export default class SyncManager {
     const metadata = needsMetadata ? await this.syncMetadata(book) : undefined;
 
     return [
-      needsMetadata ? render(metadata) : withoutMetadata,
+      fillEmptyProperties(
+        emptyFrontmatter(empty),
+        needsMetadata ? render(metadata) : withoutMetadata,
+        fromBook
+      ),
       // properties the user added to the note but not to the template
       renderKnownProperties(empty, book, metadata),
     ];

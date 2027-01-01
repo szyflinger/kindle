@@ -20,7 +20,7 @@ Se a pasta de livros já tem uma nota do mesmo título e autor, criada de qualqu
 ## Ao importar de novo
 
 - Só entram destaques novos, logo depois dos que já existem.
-- Propriedades vazias são preenchidas; as que já têm valor e o que você escreveu não mudam.
+- Propriedades vazias são preenchidas só com dados do livro (textos fixos do template, como `status: lendo`, valem apenas para notas novas); as que já têm valor e o que você escreveu não mudam.
 - *Fill properties* preenche `pages`, `editora`, `isbn`, `asin`, `url` e `cover` vazios em todas as notas da pasta de livros, inclusive as que não foram criadas pelo plugin, sem sincronizar.
 - *Remove empty pages* apaga a propriedade `pages` das notas em que ela ficou vazia, depois de mostrar a lista.
 

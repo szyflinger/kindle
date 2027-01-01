@@ -1,6 +1,7 @@
 import { Notice, requestUrl, TFile, TFolder } from 'obsidian';
 
 import FileManager from '~/fileManager';
+import { clearStatusOf, findFilledStatus } from '~/fileManager/clearStatus';
 import type { Highlight } from '~/models';
 import { settingsStore } from '~/store';
 import { readFrontmatter } from '~/utils';
@@ -533,5 +534,60 @@ Recomendou ouvir o audiobook
     await run(vault.sync, exported([['texto', 1]]));
     expect(vault.files).toHaveLength(2);
     expect(vault.read(PATH)).not.toContain('texto');
+  });
+});
+
+describe("fixed values of the user's template", () => {
+  // the user's real template: "status: lendo" is meant for new notes only
+  const TEMPLATE = `---
+up: [[livros.base]]
+livro: {{title}}
+asin: {{asin}}
+tipo: [Kindle]
+pages: {% if pages %}{{ pages|int }}{% endif %}
+status:  lendo
+---
+{{highlights}}`;
+  const FINISHED = `---
+livro: Livro
+asin:
+tipo:
+pages:
+status:
+kindle-bookId: '5'
+kindle-title: Livro
+kindle-author: Autor
+---
+um ^ref-1
+`;
+  const book = { id: '5', title: 'Livro', author: 'Autor', asin: 'B07C82TMMD' };
+
+  it('never fill what is empty in an existing note, but the book data does', async () => {
+    settingsStore.actions.setFileTemplate(TEMPLATE);
+    const { sync, read } = createVault({ 'Livro.md': FINISHED });
+    await sync.syncBook(book, [h('1', 'um'), h('2', 'dois')]);
+    expect(read('Livro.md')).toContain('dois');
+    expect(readFrontmatter(read('Livro.md'))).toMatchObject({
+      status: null,
+      tipo: null,
+      asin: 'B07C82TMMD',
+      pages: 512,
+    });
+  });
+
+  it('can be cleared from the notes that got them', async () => {
+    const wrong = FINISHED.replace('status:', 'status:  lendo');
+    const { files, fileManager, read } = createVault({
+      'Livro.md': wrong,
+      'Lendo.md': FINISHED.replace('status:', 'status:\n  - lendo'),
+      'Ler.md': FINISHED.replace('status:', 'status: ler'),
+      'Fim.md': FINISHED,
+    });
+    files.forEach((file) => (file.stat = { mtime: 0, ctime: 0, size: 0 }));
+    const found = await findFilledStatus(fileManager, files);
+    expect(found.map((f) => f.path)).toEqual(['Livro.md']);
+    expect(await clearStatusOf(fileManager, files)).toBe(1);
+    expect(read('Livro.md')).toBe(FINISHED);
+    expect(read('Lendo.md')).toContain('  - lendo');
   });
 });
